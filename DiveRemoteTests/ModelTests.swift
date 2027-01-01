@@ -144,9 +144,23 @@ struct ModelTests {
         #expect(paired.newPairing != nil)
     }
 
+    @Test func aYesGoesBackWithItsId() async throws {
+        let mac = try await TestMac("127.0.0.1") { request in
+            guard request.path == "/v1/act" else { return TestMac.ok(#"{"running":false,"steps":[],"next":0}"#) }
+            return TestMac.ok(request.body.contains(#""approval":31"#) ? #"{"ok":true}"# : #"{"ok":false,"needs_approval":"Delete","approval":31}"#)
+        }
+        let model = AppModel(pairing(mac)) { _ in true }
+        await model.press("delete")
+        let asked = try #require(model.approval)
+        await model.answer(asked, yes: true)
+        #expect(model.approval == nil)
+        let acts = mac.requests.filter { $0.path == "/v1/act" }
+        #expect(acts.map { $0.body.contains(#""approval":31"#) } == [false, true])
+    }
+
     @Test func aNewLinkGoesInFrontOfWhateverIsOpen() {
         let model = AppModel(Pairing(address: plain, key: "key", name: nil)) { _ in true }
-        model.approval = .tap(label: "Send", tool: "click", args: [:])
+        model.approval = .tap(label: "Send", tool: "click", args: [:], id: nil)
         #expect(model.sheet?.id == "tap-click-Send")
         model.newPairing = .code(PairingOffer(address: both, code: "code"))
         #expect(model.sheet?.id == "pairing")

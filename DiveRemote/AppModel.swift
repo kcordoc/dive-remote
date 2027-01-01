@@ -6,12 +6,12 @@ enum AppTab: Hashable {
 
 /// Something the Mac wants a yes for before it goes ahead.
 enum Approval: Identifiable {
-    case tap(label: String, tool: String, args: JSONBody)
+    case tap(label: String, tool: String, args: JSONBody, id: Int?)
     case task(RunReply.Pending)
 
     var id: String {
         switch self {
-        case .tap(let label, let tool, _): "tap-\(tool)-\(label)"
+        case .tap(let label, let tool, _, _): "tap-\(tool)-\(label)"
         case .task(let pending): "task-\(pending.id)"
         }
     }
@@ -433,7 +433,7 @@ final class AppModel {
                     trouble = nil
                     if let label = reply.needs_approval {
                         keys = []
-                        approval = .tap(label: label, tool: tool, args: args)
+                        approval = .tap(label: label, tool: tool, args: args, id: reply.approval)
                     }
                 } catch {
                     // Otherwise the keys are already for another Mac.
@@ -469,17 +469,18 @@ final class AppModel {
         tab = .tap
     }
 
-    func act(_ tool: String, _ args: JSONBody, node: String? = nil, approved: Bool = false) async {
+    func act(_ tool: String, _ args: JSONBody, node: String? = nil, approval id: Int? = nil) async {
         guard client != nil, busyNode == nil else { return }
         busyNode = node ?? "screen"
         let asked = session
         defer { if asked == session { busyNode = nil } }
         do {
-            let body: JSONBody = ["tool": tool, "args": args, "snapshot": snapshot, "approved": approved]
+            var body: JSONBody = ["tool": tool, "args": args, "snapshot": snapshot]
+            if let id { body["approval"] = id }
             let reply: ActReply = try await ask { try await $0.call("act", body, timeout: 30) }
             trouble = nil
             if let label = reply.needs_approval {
-                approval = .tap(label: label, tool: tool, args: args)
+                approval = .tap(label: label, tool: tool, args: args, id: reply.approval)
                 return
             }
             try? await Task.sleep(for: .milliseconds(250))
@@ -496,8 +497,8 @@ final class AppModel {
     func answer(_ approval: Approval, yes: Bool) async {
         self.approval = nil
         switch approval {
-        case .tap(_, let tool, let args):
-            if yes { await act(tool, args, approved: true) }
+        case .tap(_, let tool, let args, let id):
+            if yes { await act(tool, args, approval: id) }
         case .task(let pending):
             answered = pending.id
             do {

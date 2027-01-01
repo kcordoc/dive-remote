@@ -28,7 +28,7 @@ typealias Args = Map<String, Any?>
 sealed interface Approval {
     val id: String
 
-    data class Tap(val label: String, val tool: String, val args: Args) : Approval {
+    data class Tap(val label: String, val tool: String, val args: Args, val approval: Long?) : Approval {
         override val id get() = "tap-$tool-$label"
     }
 
@@ -492,7 +492,7 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
                         trouble = null
                         if (reply.needs_approval != null) {
                             keys.clear()
-                            approval = Approval.Tap(reply.needs_approval, tool, args)
+                            approval = Approval.Tap(reply.needs_approval, tool, args, reply.approval)
                         }
                     } catch (error: Exception) {
                         ensureActive()
@@ -525,17 +525,17 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
         tab = AppTab.TAP
     }
 
-    suspend fun act(tool: String, args: Args, node: String? = null, approved: Boolean = false) {
+    suspend fun act(tool: String, args: Args, node: String? = null, approval: Long? = null) {
         if (client == null || busyNode != null) return
         busyNode = node ?: "screen"
         val asked = session
         try {
             try {
-                val body = mapOf("tool" to tool, "args" to args, "snapshot" to snapshot, "approved" to approved)
+                val body = mapOf("tool" to tool, "args" to args, "snapshot" to snapshot, "approval" to approval)
                 val reply = ask { it.call<ActReply>("act", body, 30.seconds) }
                 trouble = null
                 if (reply.needs_approval != null) {
-                    approval = Approval.Tap(reply.needs_approval, tool, args)
+                    this.approval = Approval.Tap(reply.needs_approval, tool, args, reply.approval)
                     return
                 }
                 delay(250.milliseconds)
@@ -555,7 +555,7 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
     suspend fun answer(approval: Approval, yes: Boolean) {
         this.approval = null
         when (approval) {
-            is Approval.Tap -> if (yes) act(approval.tool, approval.args, approved = true)
+            is Approval.Tap -> if (yes) act(approval.tool, approval.args, approval = approval.approval)
             is Approval.Task -> {
                 answered = approval.pending.id
                 try {

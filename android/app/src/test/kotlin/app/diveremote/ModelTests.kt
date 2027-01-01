@@ -171,9 +171,21 @@ class ModelTests {
         assertNotNull(paired.newPairing)
     }
 
+    @Test fun aYesGoesBackWithItsId() = test {
+        val mac = TestMac("127.0.0.1") {
+            if (it.path != "/v1/act") TestMac.ok(idle)
+            else TestMac.ok(if (""""approval":31""" in it.body) """{"ok":true}""" else """{"ok":false,"needs_approval":"Delete","approval":31}""")
+        }
+        val model = model(pairing(mac))
+        model.press("delete")
+        model.answer(model.approval!!, yes = true)
+        assertNull(model.approval)
+        assertEquals(listOf(false, true), mac.requests.filter { it.path == "/v1/act" }.map { """"approval":31""" in it.body })
+    }
+
     @Test fun aNewLinkGoesInFrontOfWhateverIsOpen() = test {
         val model = model(Pairing(plain, "key", null))
-        model.approval = Approval.Tap("Send", "click", emptyMap())
+        model.approval = Approval.Tap("Send", "click", emptyMap(), null)
         assertEquals("tap-click-Send", model.sheet?.id)
         model.newPairing = NewPairing.Code(PairingOffer(both, "code"))
         assertEquals("pairing", model.sheet?.id)

@@ -199,7 +199,7 @@ struct ApprovalView: View {
 
     private var target: String {
         switch approval {
-        case .tap(let label, _, _): label
+        case .tap(let label, _, _, _): label
         case .task(let pending): pending.target
         }
     }

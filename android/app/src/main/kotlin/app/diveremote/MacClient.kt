@@ -108,7 +108,12 @@ data class ModelChoice(val id: String, val name: String)
 data class ObserveReply(val snapshot: Int, val window: MacWindow, val sparse: Boolean, val nodes: List<MacNode>)
 
 @Serializable
-data class ActReply(val ok: Boolean, val needs_approval: String? = null)
+data class ActReply(
+    val ok: Boolean,
+    val needs_approval: String? = null,
+    /** Goes back with the same action once the user says yes. */
+    val approval: Long? = null,
+)
 
 @Serializable
 data class AppsReply(val windows: List<MacWindow>, val apps: List<MacApp>)

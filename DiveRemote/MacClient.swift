@@ -79,6 +79,8 @@ struct ObserveReply: Decodable, Sendable {
 struct ActReply: Decodable, Sendable {
     let ok: Bool
     let needs_approval: String?
+    /// Goes back with the same action once the user says yes.
+    let approval: Int?
 }
 
 struct AppsReply: Decodable, Sendable {
