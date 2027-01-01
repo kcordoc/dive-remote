@@ -168,7 +168,7 @@ final class Voice {
             } else if ["stop listening", "goodbye"].contains(command) {
                 end()
             } else if !text.isEmpty {
-                let brain = Brain(rawValue: UserDefaults.standard.string(forKey: "brain") ?? "") ?? .main
+                let brain = UserDefaults.standard.string(forKey: "brain") ?? "main"
                 let wasBusy = model.running
                 if await model.start(text, brain: brain), wasBusy { say("Queued.") }
             }

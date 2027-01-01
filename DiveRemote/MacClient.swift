@@ -55,7 +55,14 @@ struct StatusReply: Decodable, Sendable {
     let front: MacWindow
     let main_model: String
     let local_model: String?
+    let local_control: Bool?
+    let models: [ModelChoice]?
     let running: Bool
+}
+
+struct ModelChoice: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
 }
 
 struct ObserveReply: Decodable, Sendable {

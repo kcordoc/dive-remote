@@ -3,7 +3,7 @@ import SwiftUI
 struct AskView: View {
     @Environment(AppModel.self) private var model
     @Environment(Voice.self) private var voice
-    @AppStorage("brain") private var brain = Brain.main
+    @AppStorage("brain") private var brain = "main"
     @State private var text = ""
     @State private var sending = false
     @FocusState private var typing: Bool
@@ -58,8 +58,10 @@ struct AskView: View {
                     .tint(voice.on ? Color.diveBlue : nil)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Picker("Brain", selection: $brain) {
-                        ForEach(Brain.allCases) { Text($0.label).tag($0) }
+                    if model.models.count > 1 {
+                        Picker("Model", selection: Binding(get: { model.choice(brain) }, set: { brain = $0 })) {
+                            ForEach(model.models) { Text($0.name).tag($0.id) }
+                        }
                     }
                 }
             }

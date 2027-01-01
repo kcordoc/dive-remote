@@ -22,10 +22,10 @@ struct MacView: View {
                             Button { Task { await model.focus(window) } } label: { WindowRow(window: window) }
                         }
                     }
-                    BrainSection()
+                    if model.status?.local_control == true { BrainSection() }
                     Section("This Mac") {
                         LabeledContent("Name", value: model.pairing?.macName ?? "")
-                        LabeledContent("Claude model", value: model.status?.main_model ?? "…")
+                        LabeledContent("Model", value: model.status?.main_model ?? "…")
                         Button("Unpair", role: .destructive) { confirmUnpair = true }
                             .confirmationDialog("Unpair from this Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                                 Button("Unpair", role: .destructive) { model.unpair() }
@@ -83,17 +83,19 @@ private struct WindowRow: View {
 private struct BrainSection: View {
     @Environment(AppModel.self) private var model
 
+    private var name: String { model.status?.local_model ?? "Local model" }
+
     var body: some View {
         Section {
-            LabeledContent("Qwen4", value: model.brainText ?? "…")
-            Button(model.brainLoaded == true ? "Stop Qwen4" : "Start Qwen4") {
+            LabeledContent(name, value: model.brainText ?? "…")
+            Button(model.brainLoaded == true ? "Stop \(name)" : "Start \(name)") {
                 Task { await model.brain(model.brainLoaded == true ? "stop" : "start") }
             }
             .disabled(model.brainBusy || model.brainLoaded == nil)
         } header: {
             Text("Local model")
         } footer: {
-            Text("Qwen4 starts by itself when a task needs it and frees its memory after 5 idle minutes. WebBrain uses it too.")
+            Text("\(name) starts by itself when a task needs it.")
         }
     }
 }

@@ -1,12 +1,5 @@
 import SwiftUI
 
-enum Brain: String, CaseIterable, Identifiable {
-    case main, local
-
-    var id: Self { self }
-    var label: String { self == .main ? "Claude" : "Qwen4" }
-}
-
 enum AppTab: Hashable {
     case ask, tap, screen, mac
 }
@@ -269,12 +262,18 @@ final class AppModel {
 
     // MARK: Ask
 
-    func start(_ text: String, brain: Brain) async -> Bool {
+    /// The models the Mac says it can use.
+    var models: [ModelChoice] { status?.models ?? [] }
+
+    /// A saved pick the Mac no longer offers falls back to the Mac's own model.
+    func choice(_ saved: String) -> String { models.contains { $0.id == saved } ? saved : "main" }
+
+    func start(_ text: String, brain: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let client, !text.isEmpty else { return false }
         let reply: StartReply
         do {
-            reply = try await client.call("run", ["goal": text, "brain": brain.rawValue])
+            reply = try await client.call("run", ["goal": text, "brain": choice(brain)])
         } catch {
             if let message = note(error) { notice = message }
             return false
