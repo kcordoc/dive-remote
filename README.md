@@ -1,20 +1,30 @@
 # Dive Remote
 
-A native iPhone app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Ask your Mac to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the Mac from the iPhone keyboard, with a key row for ⌘, ⌥, ⌃, esc, tab and the arrows. Hands-free mode recognizes speech on the phone.
+A native iPhone and Android app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Ask your Mac to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the Mac from the phone's keyboard, with a key row for ⌘, ⌥, ⌃, esc, tab and the arrows. Hands-free mode recognizes speech on the phone.
 
 Dive Remote talks straight to BUA Dive on your Mac over Wi-Fi. If you use [Tailscale](https://tailscale.com), it also works away from home.
 
 ## What you need
 
 - A Mac running a version of BUA Dive that has **Settings → Phone**
-- An iPhone on iOS 26 or later
-- Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) to build the app, which isn't on the App Store yet
+- An iPhone on iOS 26 or later, or an Android phone on Android 10 or later
+- For the iPhone, Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) to build the app, which isn't on the App Store yet
+- For Android, JDK 17 and the Android SDK, or Android Studio
 
-## Build the app
+## Build the iPhone app
 
 1. `cp .env.example .env` and fill it in. `.env` stays out of git.
 2. `./generate.sh`
 3. Open `DiveRemote.xcodeproj` and run it on your iPhone.
+
+## Build the Android app
+
+1. Connect the phone with USB debugging on.
+2. `cd android && ./gradlew installDebug`
+
+Android reads `BUNDLE_PREFIX` from the same `.env`, and works without one. To sign a release, create `android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew bundleRelease`. That file stays out of git too.
+
+On Android, pair the same way as below: scan the code with the phone's camera, or paste the link.
 
 ## Pair with your Mac
 
