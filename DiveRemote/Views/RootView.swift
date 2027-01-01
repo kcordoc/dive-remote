@@ -61,7 +61,7 @@ private struct PairView: View {
                     .accessibilityHidden(true)
                 Text("Pair with your Mac").font(.title.bold()).frame(maxWidth: .infinity)
                 step(1, "On your Mac, open BUA Dive and go to Settings, then Phone.")
-                step(2, "Press Pair iPhone. A code appears.")
+                step(2, "Turn on Allow control from iPhone and press Pair iPhone. A code appears.")
                 step(3, "Scan it with this iPhone's Camera and open the link.")
                 VStack(spacing: 8) {
                     Text("Have the link instead?").font(.subheadline).foregroundStyle(Color.diveMuted)

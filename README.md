@@ -2,15 +2,35 @@
 
 A native iPhone app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Ask your Mac to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the Mac from the iPhone keyboard, with a key row for ⌘, ⌥, ⌃, esc, tab and the arrows. Hands-free mode recognizes speech on the phone.
 
-Dive Remote talks to a small phone server inside BUA Dive (`remote.rs`), over your own [Tailscale](https://tailscale.com) network.
+Dive Remote talks straight to BUA Dive on your Mac over Wi-Fi. If you use [Tailscale](https://tailscale.com), it also works away from home.
 
 ## What you need
 
-- A Mac running BUA Dive built with the phone server
-- An iPhone on iOS 26 or later, and Tailscale on both devices
-- Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+- A Mac running a version of BUA Dive that has **Settings → Phone**
+- An iPhone on iOS 26 or later
+- Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) to build the app, which isn't on the App Store yet
 
-## Set up the Mac
+## Build the app
+
+1. `cp .env.example .env` and fill it in. `.env` stays out of git.
+2. `./generate.sh`
+3. Open `DiveRemote.xcodeproj` and run it on your iPhone.
+
+## Pair with your Mac
+
+1. Put the iPhone on the same Wi-Fi as the Mac.
+2. On the Mac, open BUA Dive, go to **Settings → Phone**, turn on **Allow control from iPhone** and press **Pair iPhone**.
+3. Scan the code with the iPhone's Camera and open the link. If iOS asks, let Dive Remote find devices on your local network.
+
+The code works once and expires after two minutes. You can also press **Copy link** on the Mac and paste the link into Dive Remote.
+
+To use it away from home, have Tailscale running on the Mac when you pair and on the iPhone when you're out. If you start using Tailscale later, pair again.
+
+If the phone can't reach the Mac, check that the Mac is awake. Guest and office networks often keep devices apart, and the macOS firewall may need to allow BUA Dive.
+
+## Advanced: set up the connection yourself
+
+BUA Dive can also serve the phone on the Mac itself, with a key you make, for `tailscale serve` to publish. This works without **Settings → Phone**, and **Disconnect phones** doesn't affect it.
 
 1. Make a key: `openssl rand -hex 32 > remote-key && chmod 600 remote-key`
 2. Create `remote.json` next to BUA Dive's `config.json`:
@@ -20,14 +40,8 @@ Dive Remote talks to a small phone server inside BUA Dive (`remote.rs`), over yo
    ```
 
 3. Restart BUA Dive.
-4. Share it inside your tailnet: `tailscale serve --bg --https=8447 http://127.0.0.1:8787`
-
-## Build the app
-
-1. `cp .env.example .env` and fill it in. `.env` stays out of git.
-2. `./generate.sh`
-3. Open `DiveRemote.xcodeproj` and run it on your iPhone.
-4. With the iPhone unlocked and connected, pair it: `./pair-phone.sh`
+4. Share it inside your tailnet: `tailscale serve --bg --https=8447 http://127.0.0.1:8787`. Never use `tailscale funnel`, which would put it on the public internet.
+5. With the iPhone unlocked and connected, pair it: `./pair-phone.sh`
 
 ## TestFlight
 
@@ -35,7 +49,7 @@ To upload your own build, create the app record in App Store Connect, add `ASC_K
 
 ## Safety
 
-Anyone holding the key can control your Mac, so keep it private. The server listens only on the Mac itself, every request needs the key, and an unanswered approval counts as a no. Use `tailscale serve`, and never `tailscale funnel`, which would put it on the public internet.
+A paired iPhone can control your Mac, so pair only phones you trust. The connection is encrypted, and the app checks the Mac's certificate before it sends anything. Every request needs the key, which stays in the iPhone's Keychain, and an unanswered approval counts as a no. If you lose a phone, press **Disconnect phones** on the Mac. If you set up the connection yourself, replace the key file instead and restart BUA Dive.
 
 ## License
 
