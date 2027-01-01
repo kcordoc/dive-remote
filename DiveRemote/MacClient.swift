@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Network
 
 typealias JSONBody = [String: any Sendable]
 
@@ -147,15 +149,44 @@ struct ScreenFrame: Sendable {
     let pointer: CGPoint?
 }
 
-/// Talks to BUA Dive on the Mac: JSON over HTTPS, reachable only inside the tailnet.
+/// Talks to BUA Dive on the Mac: JSON over HTTPS, reachable only over the user's own networks.
 struct MacClient: Sendable {
     let pairing: Pairing
+    /// Finds a Mac that made the pairing itself. Other pairings have one fixed address.
+    let route: MacRoute?
+
+    /// Requests that change nothing, so a lost reply doesn't matter.
+    private static let looks: Set = ["status", "observe", "run/status", "screen", "apps"]
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.waitsForConnectivity = false
         return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
     }()
+
+    init(_ pairing: Pairing) {
+        self.pairing = pairing
+        route = pairing.address.map { MacRoute($0, key: pairing.key) }
+    }
+
+    /// Trades the code for a key. Keeps looking for the Mac for a while, because nothing gets
+    /// through until the user answers the local network prompt.
+    static func pair(_ offer: PairingOffer, patience: Duration = .seconds(30)) async throws -> Pairing {
+        struct Reply: Decodable { let key: String, name: String? }
+        let route = MacRoute(offer.address, key: nil)
+        let deadline = ContinuousClock.now + patience
+        while true {
+            do {
+                try await route.find()
+                break
+            } catch let error as RouteError where error != .mismatch && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .seconds(1))
+            }
+        }
+        let (data, _) = try answer(try await route.send("pair", ["code": offer.code], timeout: 20))
+        let reply = try JSONDecoder().decode(Reply.self, from: data)
+        return Pairing(address: offer.address, key: reply.key, name: reply.name)
+    }
 
     func call<Reply: Decodable>(_ path: String, _ body: JSONBody = [:], timeout: TimeInterval = 20) async throws -> Reply {
         try JSONDecoder().decode(Reply.self, from: try await send(path, body, timeout: timeout).0)
@@ -181,25 +212,172 @@ struct MacClient: Sendable {
     }
 
     private func send(_ path: String, _ body: JSONBody, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
-        var request = URLRequest(url: pairing.url.appending(path: "v1/\(path)"), timeoutInterval: timeout)
+        guard let route else {
+            let request = try Self.request(pairing.url, path, body, key: pairing.key, timeout: timeout)
+            return try Self.answer(try await Self.session.data(for: request))
+        }
+        do {
+            return try Self.answer(try await route.send(path, body, timeout: timeout))
+        } catch RouteError.unsure where Self.looks.contains(path) {
+            throw RouteError.unreachable
+        }
+    }
+
+    fileprivate static func request(_ base: URL, _ path: String, _ body: JSONBody, key: String?, timeout: TimeInterval) throws -> URLRequest {
+        var request = URLRequest(url: base.appending(path: "v1/\(path)"), timeoutInterval: timeout)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(pairing.key)", forHTTPHeaderField: "Authorization")
+        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await Self.session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return request
+    }
+
+    private static func answer(_ reply: (data: Data, response: URLResponse)) throws -> (Data, HTTPURLResponse) {
+        guard let http = reply.response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard http.statusCode == 200 || http.statusCode == 204 else {
-            let reply = try? JSONDecoder().decode([String: String].self, from: data)
+            let error = try? JSONDecoder().decode([String: String].self, from: reply.data)
             let fallback = http.statusCode == 502 ? "BUA Dive isn't running on the Mac." : "The Mac answered with error \(http.statusCode)."
-            throw MacError(status: http.statusCode, message: reply?["error"] ?? fallback)
+            throw MacError(status: http.statusCode, message: error?["error"] ?? fallback)
         }
-        return (data, http)
+        return (reply.data, http)
+    }
+}
+
+enum RouteError: Error {
+    /// No address answered.
+    case unreachable
+    /// iOS kept the app off the local network.
+    case blocked
+    /// Something answered, but not with the paired Mac's certificate.
+    case mismatch
+    /// The request went out and no reply came back.
+    case unsure
+}
+
+/// Picks the address a paired Mac answers on, and sends requests only there.
+actor MacRoute {
+    private let address: MacAddress
+    private let key: String?
+    private let session: URLSession
+    private let network = NWPathMonitor()
+    private var path: NWPath?
+    private var current: String?
+    private var search: Task<String, any Error>?
+    /// The address that worked last, where the next search starts.
+    private var last: String? {
+        didSet { UserDefaults.standard.set(last, forKey: "route") }
+    }
+
+    init(_ address: MacAddress, key: String?) {
+        self.address = address
+        self.key = key
+        last = UserDefaults.standard.string(forKey: "route")
+        let config = URLSessionConfiguration.ephemeral
+        config.waitsForConnectivity = false
+        config.tlsMinimumSupportedProtocolVersion = .TLSv13
+        session = URLSession(configuration: config, delegate: Pin(address.fingerprint), delegateQueue: nil)
+        network.pathUpdateHandler = { [weak self] path in Task { await self?.moved(to: path) } }
+        network.start(queue: .global())
+    }
+
+    deinit {
+        network.cancel()
+        session.finishTasksAndInvalidate()
+    }
+
+    var usesTailscale: Bool? { current.map(MacAddress.isTailscale) }
+
+    /// Looks for the Mac again before the next request.
+    func recheck() {
+        current = nil
+        search?.cancel()
+        search = nil
+    }
+
+    /// Sends a request once. A request that fails on the way is never repeated, because the Mac
+    /// may already have acted on it.
+    func send(_ path: String, _ body: JSONBody, timeout: TimeInterval) async throws -> (Data, URLResponse) {
+        let host = try await find()
+        let request = try MacClient.request(address.url(host), path, body, key: key, timeout: timeout)
+        do {
+            return try await session.data(for: request)
+        } catch let error as URLError {
+            try Task.checkCancellation()
+            if current == host { current = nil }
+            throw switch error.code {
+            case .cancelled: RouteError.mismatch
+            case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet: RouteError.unreachable
+            default: RouteError.unsure
+            }
+        }
+    }
+
+    @discardableResult
+    func find() async throws -> String {
+        while true {
+            try Task.checkCancellation()
+            if let current { return current }
+            let mine = search ?? Task { try await probe() }
+            search = mine
+            let result = await mine.result
+            // A recheck replaced this search, so its answer is old.
+            if mine.isCancelled { continue }
+            if search == mine {
+                search = nil
+                current = try? result.get()
+                if let current { last = current }
+            }
+            return try current ?? result.get()
+        }
+    }
+
+    /// Asks each address for the task's status, which changes nothing and doesn't wake the display.
+    private func probe() async throws -> String {
+        let hosts = address.hosts.filter { $0 == last } + address.hosts.filter { $0 != last }
+        var problem = RouteError.unreachable
+        for host in hosts {
+            let request = try MacClient.request(address.url(host), "run/status", ["after": 0], key: key, timeout: 3)
+            do {
+                _ = try await session.data(for: request)
+                return host
+            } catch let error as URLError {
+                try Task.checkCancellation()
+                if error.code == .cancelled {
+                    problem = .mismatch
+                } else if error.code == .notConnectedToInternet, problem != .mismatch, !MacAddress.isTailscale(host), onWiFi {
+                    problem = .blocked
+                }
+            }
+        }
+        throw problem
+    }
+
+    private var onWiFi: Bool { path?.status == .satisfied && path?.availableInterfaces.contains { $0.type == .wifi } == true }
+
+    private func moved(to new: NWPath) {
+        defer { path = new }
+        if let path, path != new { recheck() }
     }
 }
 
 /// The key must never follow a redirect to another address.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+private class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
     ) async -> URLRequest? { nil }
+}
+
+/// Accepts one certificate. Nothing is sent to a server that shows another one.
+private final class Pin: NoRedirects, @unchecked Sendable {
+    private let fingerprint: Data
+
+    init(_ fingerprint: Data) { self.fingerprint = fingerprint }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard let trust = challenge.protectionSpace.serverTrust,
+              let certificate = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
+              Data(SHA256.hash(data: SecCertificateCopyData(certificate) as Data)) == fingerprint
+        else { return (.cancelAuthenticationChallenge, nil) }
+        return (.useCredential, URLCredential(trust: trust))
+    }
 }

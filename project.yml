@@ -31,12 +31,27 @@ targets:
         UIUserInterfaceStyle: Dark
         NSMicrophoneUsageDescription: Hands-free listens for the tasks you say to your Mac.
         NSSpeechRecognitionUsageDescription: Hands-free turns what you say into a task for your Mac.
+        NSLocalNetworkUsageDescription: Dive Remote connects to your Mac over your Wi-Fi.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            # Tailscale's addresses. The app checks the Mac's certificate itself.
+            100.64.0.0/10: {NSExceptionAllowsInsecureHTTPLoads: true}
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).pair
             CFBundleURLSchemes: [diveremote]
+  DiveRemoteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [DiveRemoteTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_PREFIX}.diveremote.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies: [{target: DiveRemote}]
   DiveRemoteUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -48,5 +63,5 @@ targets:
     dependencies: [{target: DiveRemote}]
 schemes:
   DiveRemote:
-    build: {targets: {DiveRemote: all, DiveRemoteUITests: [test]}}
-    test: {targets: [DiveRemoteUITests]}
+    build: {targets: {DiveRemote: all, DiveRemoteTests: [test], DiveRemoteUITests: [test]}}
+    test: {targets: [DiveRemoteTests, DiveRemoteUITests]}

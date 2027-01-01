@@ -33,6 +33,21 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>100.64.0.0/10</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Dive Remote connects to your Mac over your Wi-Fi.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hands-free listens for the tasks you say to your Mac.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

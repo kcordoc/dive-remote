@@ -19,7 +19,11 @@ enum Approval: Identifiable {
 
 @MainActor @Observable
 final class AppModel {
-    private(set) var pairing: Pairing?
+    private(set) var pairing: Pairing? {
+        didSet { client = pairing.map(MacClient.init) }
+    }
+    /// Kept between requests, because it remembers where the Mac answered.
+    fileprivate var client: MacClient?
     var newPairing: Pairing?
     var tab = AppTab.ask
     var approval: Approval?
@@ -76,9 +80,8 @@ final class AppModel {
 
     init() {
         pairing = Pairing.load()
+        client = pairing.map(MacClient.init)
     }
-
-    fileprivate var client: MacClient? { pairing.map(MacClient.init) }
 
     // MARK: Pairing
 
