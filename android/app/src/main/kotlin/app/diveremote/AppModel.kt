@@ -525,13 +525,14 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
         tab = AppTab.TAP
     }
 
-    suspend fun act(tool: String, args: Args, node: String? = null, approval: Long? = null) {
+    suspend fun act(tool: String, args: Args, node: String? = null, approved: Boolean = false, approval: Long? = null) {
         if (client == null || busyNode != null) return
         busyNode = node ?: "screen"
         val asked = session
         try {
             try {
-                val body = mapOf("tool" to tool, "args" to args, "snapshot" to snapshot, "approval" to approval)
+                // Versions of BUA Dive that give no id go by `approved`.
+                val body = mapOf("tool" to tool, "args" to args, "snapshot" to snapshot, "approved" to approved, "approval" to approval)
                 val reply = ask { it.call<ActReply>("act", body, 30.seconds) }
                 trouble = null
                 if (reply.needs_approval != null) {
@@ -555,7 +556,7 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
     suspend fun answer(approval: Approval, yes: Boolean) {
         this.approval = null
         when (approval) {
-            is Approval.Tap -> if (yes) act(approval.tool, approval.args, approval = approval.approval)
+            is Approval.Tap -> if (yes) act(approval.tool, approval.args, approved = true, approval = approval.approval)
             is Approval.Task -> {
                 answered = approval.pending.id
                 try {

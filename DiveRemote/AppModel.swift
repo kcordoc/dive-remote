@@ -469,13 +469,14 @@ final class AppModel {
         tab = .tap
     }
 
-    func act(_ tool: String, _ args: JSONBody, node: String? = nil, approval id: Int? = nil) async {
+    func act(_ tool: String, _ args: JSONBody, node: String? = nil, approved: Bool = false, approval id: Int? = nil) async {
         guard client != nil, busyNode == nil else { return }
         busyNode = node ?? "screen"
         let asked = session
         defer { if asked == session { busyNode = nil } }
         do {
-            var body: JSONBody = ["tool": tool, "args": args, "snapshot": snapshot]
+            // Versions of BUA Dive that give no id go by `approved`.
+            var body: JSONBody = ["tool": tool, "args": args, "snapshot": snapshot, "approved": approved]
             if let id { body["approval"] = id }
             let reply: ActReply = try await ask { try await $0.call("act", body, timeout: 30) }
             trouble = nil
@@ -498,7 +499,7 @@ final class AppModel {
         self.approval = nil
         switch approval {
         case .tap(_, let tool, let args, let id):
-            if yes { await act(tool, args, approval: id) }
+            if yes { await act(tool, args, approved: true, approval: id) }
         case .task(let pending):
             answered = pending.id
             do {
