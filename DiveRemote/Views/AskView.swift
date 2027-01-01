@@ -46,6 +46,8 @@ struct AskView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .contentShape(.rect)
+            .onTapGesture { typing = false }
             .safeAreaInset(edge: .top) { OfflineBanner() }
             .safeAreaInset(edge: .bottom) { composer }
             .navigationTitle("Ask")

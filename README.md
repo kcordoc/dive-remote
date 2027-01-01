@@ -1,6 +1,6 @@
 # Dive Remote
 
-A native iPhone app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Ask your Mac to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, and use a trackpad. Hands-free mode recognizes speech on the phone.
+A native iPhone app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Ask your Mac to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the Mac from the iPhone keyboard, with a key row for ⌘, ⌥, ⌃, esc, tab and the arrows. Hands-free mode recognizes speech on the phone.
 
 Dive Remote talks to a small phone server inside BUA Dive (`remote.rs`), over your own [Tailscale](https://tailscale.com) network.
 
@@ -28,6 +28,10 @@ Dive Remote talks to a small phone server inside BUA Dive (`remote.rs`), over yo
 2. `./generate.sh`
 3. Open `DiveRemote.xcodeproj` and run it on your iPhone.
 4. With the iPhone unlocked and connected, pair it: `./pair-phone.sh`
+
+## TestFlight
+
+To upload your own build, create the app record in App Store Connect, add `ASC_KEY_ID` and `ASC_ISSUER_ID` to `.env`, put the key file in `~/.private_keys`, and run `scripts/upload-testflight.sh`.
 
 ## Safety
 

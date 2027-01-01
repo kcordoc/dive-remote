@@ -34,6 +34,11 @@ final class AppModel {
     private(set) var loadingNodes = false
     private(set) var nodesError: String?
     private(set) var busyNode: String?
+    private enum Keystroke { case text(String), press(String) }
+    private var keys: [Keystroke] = []
+    private var sendingKeys = false
+    /// Modifiers tapped on the key row, waiting for the next key.
+    var held: Set<String> = []
     private var snapshot = 0
 
     // Mac
@@ -197,6 +202,76 @@ final class AppModel {
             args["clear"] = replace
         }
         await act("type_text", args, node: node?.id)
+    }
+
+    func keystroke(_ text: String) {
+        // Return goes as a key press, so the Mac can ask before it sends a message.
+        if text == "\n" {
+            tapKey("return")
+            return
+        }
+        // With a modifier waiting, the letter is a shortcut. A capital means Shift was on too.
+        if !held.isEmpty, text.count == 1 {
+            if text != text.lowercased() { held.insert("shift") }
+            tapKey(text == " " ? "space" : text.lowercased())
+            return
+        }
+        if case .text(let waiting) = keys.last {
+            keys[keys.count - 1] = .text(waiting + text)
+        } else {
+            keys.append(.text(text))
+        }
+        sendKeys()
+    }
+
+    /// A key press, along with whatever modifiers are waiting for it.
+    func tapKey(_ key: String) {
+        let combo = ["ctrl", "option", "shift", "cmd"].filter(held.contains) + [key]
+        held = []
+        keys.append(.press(combo.joined(separator: "+")))
+        sendKeys()
+    }
+
+    func backspace() {
+        if !held.isEmpty {
+            tapKey("backspace")
+            return
+        }
+        if case .text(var waiting) = keys.last {
+            waiting.removeLast()
+            if waiting.isEmpty { keys.removeLast() } else { keys[keys.count - 1] = .text(waiting) }
+        } else {
+            keys.append(.press("backspace"))
+        }
+        sendKeys()
+    }
+
+    /// One request at a time keeps the letters in order; whatever is typed meanwhile goes together.
+    private func sendKeys() {
+        guard !sendingKeys, let client else { return }
+        sendingKeys = true
+        Task {
+            defer { sendingKeys = false }
+            while !keys.isEmpty {
+                let (tool, args): (String, JSONBody) = switch keys.removeFirst() {
+                case .text(let text): ("type_text", ["text": text])
+                case .press(let key): ("hotkey", ["keys": key])
+                }
+                do {
+                    let reply: ActReply = try await client.call(
+                        "act", ["tool": tool, "args": args, "snapshot": snapshot], timeout: 30)
+                    offline = nil
+                    if let label = reply.needs_approval {
+                        keys = []
+                        approval = .tap(label: label, tool: tool, args: args)
+                    }
+                } catch {
+                    keys = []
+                    if let message = note(error) { notice = message }
+                }
+            }
+            changes += 1
+        }
     }
 
     func press(_ keys: String) async {

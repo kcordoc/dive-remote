@@ -69,7 +69,7 @@ final class DiveRemoteUITests: XCTestCase {
         app.buttons["Type"].tap()
         sleep(2)
         shoot("type")
-        app.buttons["Cancel"].tap()
+        app.buttons["Hide Keyboard"].tap()
         app.buttons["Trackpad"].tap()
         sleep(2)
         shoot("trackpad")

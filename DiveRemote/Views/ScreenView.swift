@@ -59,13 +59,15 @@ struct ScreenView: View {
             .navigationTitle("Screen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .sheet(isPresented: $typing) { TypeView(node: nil) }
+            .background { LiveKeyboard(on: $typing, model: model).frame(width: 0, height: 0) }
         }
         .task(id: model.changes) { await reload() }
         .task(id: live && scenePhase == .active) {
             if live, scenePhase == .active { await watch() }
         }
         .onChange(of: trackpad) { if trackpad { live = true } }
+        .onChange(of: typing) { if typing { live = true } }
+        .onDisappear { typing = false }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -85,7 +87,10 @@ struct ScreenView: View {
                     ForEach(ClickKind.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
                 }
             }
-            Button("Type", systemImage: "character.cursor.ibeam") { typing = true }
+            Button(typing ? "Hide Keyboard" : "Type", systemImage: typing ? "keyboard.chevron.compact.down" : "keyboard") {
+                typing.toggle()
+            }
+            .tint(typing ? Color.diveBlue : nil)
             KeysMenu()
             if !live {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await reload() } }.disabled(loading)
@@ -235,6 +240,7 @@ private final class ScreenScrollView: UIScrollView {
     private let detailView = UIImageView()
     private let pointerView = UIImageView(image: UIImage(systemName: "cursorarrow"))
     private var laidOutFor = CGSize.zero
+    private var previousWidth = CGFloat.zero
 
     init() {
         super.init(frame: .zero)
@@ -281,7 +287,14 @@ private final class ScreenScrollView: UIScrollView {
         guard bounds.size != laidOutFor, size.width > 0, bounds.width > 0 else { return }
         laidOutFor = bounds.size
         let fit = min(bounds.width / size.width, bounds.height / size.height)
-        minimumZoomScale = fit
+        // Only the height changes when the keyboard comes and goes, so keep the zoom and the spot.
+        let sameWidth = laidOutFor.width == previousWidth
+        previousWidth = bounds.width
+        minimumZoomScale = min(fit, sameWidth ? zoomScale : fit)
+        if sameWidth {
+            centre()
+            return
+        }
         maximumZoomScale = 3
         // Fill the height to begin with: on a tall phone that makes everything over twice as big.
         zoomScale = min(max(fit, bounds.height / size.height), 1)

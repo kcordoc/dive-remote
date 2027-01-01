@@ -82,7 +82,7 @@ struct KeysMenu: View {
     ]
 
     var body: some View {
-        Menu("Keys", systemImage: "keyboard") {
+        Menu("Keys", systemImage: "command") {
             ControlGroup {
                 Button("Scroll Up", systemImage: "arrow.up") { Task { await model.scroll("up") } }
                 Button("Scroll Down", systemImage: "arrow.down") { Task { await model.scroll("down") } }
