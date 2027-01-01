@@ -96,10 +96,13 @@ struct ModelTests {
         #expect(!AppModel(old) { _ in true }.isSameMac(.code(PairingOffer(address: plain, code: "code"))))
     }
 
-    @Test func aLinkPairsOrAsksFirst() {
+    @Test func aLinkAlwaysAsksFirst() {
         let link = URL(string: "diveremote://pair?v=2&h=My-Mac.local&p=1&f=\(String(repeating: "A", count: 43))&c=code")!
         let fresh = AppModel(nil) { _ in true }
         fresh.open(link)
+        #expect(fresh.attempt == nil)
+        fresh.pair(fresh.newPairing!)
+        #expect(fresh.newPairing == nil)
         #expect(fresh.attempt?.offer.code == "code")
         fresh.cancelPairing()
         #expect(fresh.attempt == nil)
@@ -108,6 +111,51 @@ struct ModelTests {
         paired.paste(" \(link)\n")
         #expect(paired.attempt == nil)
         #expect(paired.newPairing != nil)
+    }
+
+    @Test func aNewLinkGoesInFrontOfWhateverIsOpen() {
+        let model = AppModel(Pairing(address: plain, key: "key", name: nil)) { _ in true }
+        model.approval = .tap(label: "Send", tool: "click", args: [:])
+        #expect(model.sheet?.id == "tap-click-Send")
+        model.newPairing = .code(PairingOffer(address: both, code: "code"))
+        #expect(model.sheet?.id == "pairing")
+        model.newPairing = nil
+        #expect(model.sheet?.id == "tap-click-Send")
+    }
+
+    @Test func aLateAnswerFromTheOldMacIsDropped() async throws {
+        let old = try await TestMac("127.0.0.1") { request in
+            guard request.path == "/v1/act" else { return TestMac.ok(#"{"running":false,"steps":[],"next":0}"#) }
+            Thread.sleep(forTimeInterval: 1)
+            return TestMac.response("401 Unauthorized", #"{"error":"Wrong or missing key"}"#)
+        }
+        let model = AppModel(pairing(old)) { _ in true }
+        model.held = ["cmd"]
+        async let tap: Void = model.press("return")
+        try await wait { old.requests.contains { $0.path == "/v1/act" } }
+        let new = Pairing(url: URL(string: "https://my-mac.example.ts.net")!, key: String(repeating: "k", count: 32))!
+        model.pair(.ready(new))
+        #expect(model.held.isEmpty)
+        #expect(model.busyNode == nil)
+        await tap
+        #expect(model.pairing == new)
+        #expect(model.trouble != .unpaired)
+        #expect(model.notice == nil)
+    }
+
+    @Test func anErrorFromTheLocalModelKeepsTheLockedMessage() async throws {
+        let mac = try await TestMac("127.0.0.1") { request in
+            switch request.path {
+            case "/v1/brain": TestMac.response("500 Internal Server Error", #"{"error":"No such model"}"#)
+            case "/v1/run/status": TestMac.ok(#"{"running":false,"steps":[],"next":0}"#)
+            default: TestMac.response("423 Locked", #"{"error":"The Mac is locked."}"#)
+            }
+        }
+        let model = AppModel(pairing(mac)) { _ in true }
+        await model.connect()
+        await model.brain("start")
+        #expect(model.notice == "No such model")
+        #expect(model.trouble == .locked("The Mac is locked."))
     }
 
     @Test func pastingSomethingElseSaysSo() {

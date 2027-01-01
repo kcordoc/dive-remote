@@ -148,11 +148,10 @@ struct ScreenView: View {
             detail = nil
             problem = nil
             if let visible { await sharpen(visible) }
-        } catch is CancellationError {
         } catch {
-            guard (error as? URLError)?.code != .cancelled else { return }
+            guard let trouble = Trouble(error, address: model.pairing?.address) else { return }
             full = nil
-            problem = error.localizedDescription
+            problem = trouble.message
         }
     }
 

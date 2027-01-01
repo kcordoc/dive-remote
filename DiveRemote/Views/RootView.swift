@@ -8,9 +8,15 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if model.pairing == nil { PairView() } else { MainTabs() }
+            if model.pairing == nil { PairView() } else { MainTabs().id(model.session) }
         }
-        .sheet(item: Binding(get: { model.attempt }, set: { if $0 == nil { model.cancelPairing() } })) { AttemptView(attempt: $0) }
+        // Only its buttons close a sheet.
+        .sheet(item: Binding(get: { model.sheet }, set: { _ in })) { sheet in
+            switch sheet {
+            case .pairing: PairingSheet()
+            case .approval(let approval): ApprovalView(approval: approval)
+            }
+        }
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active { Task { await model.connect() } }
             if scenePhase == .background { voice.end() }
@@ -19,18 +25,8 @@ struct RootView: View {
         .onChange(of: model.approval?.id) { _, id in
             if id != nil { voice.say("The Mac needs a yes. Check your phone.") }
         }
-        .sheet(item: $model.approval) { ApprovalView(approval: $0) }
         .alert("Dive Remote", isPresented: $model.notice.isPresent(), presenting: model.notice) { _ in
         } message: { Text($0) }
-        .alert(
-            model.newPairing.map(model.isSameMac) == true ? "Pair again with this Mac?" : "Switch to another Mac?",
-            isPresented: $model.newPairing.isPresent(), presenting: model.newPairing
-        ) { new in
-            Button(model.isSameMac(new) ? "Pair again" : "Switch") { model.pair(new) }
-            Button("Cancel", role: .cancel) {}
-        } message: { new in
-            Text(model.isSameMac(new) ? "This iPhone gets a new key from \(new.macName)." : "This phone would control \(new.macName) instead.")
-        }
     }
 }
 
@@ -88,13 +84,67 @@ private struct PairView: View {
     }
 }
 
+/// Asks before pairing, then shows how it goes.
+private struct PairingSheet: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Group {
+            if let new = model.newPairing {
+                ConfirmView(new: new)
+            } else if let attempt = model.attempt {
+                AttemptView(attempt: attempt)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .padding(.top, 12)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Color.diveSurface)
+        .interactiveDismissDisabled()
+    }
+}
+
+private struct ConfirmView: View {
+    let new: NewPairing
+    @Environment(AppModel.self) private var model
+
+    private var same: Bool { model.isSameMac(new) }
+
+    private var title: String {
+        if model.pairing == nil { "Pair with \(new.macName)?" } else if same { "Pair again with this Mac?" } else { "Switch to \(new.macName)?" }
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "macbook.and.iphone")
+                .font(.largeTitle)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            Text(title).font(.title3.bold())
+            Text("Continue only if you just opened this code in BUA Dive on your own Mac.").foregroundStyle(Color.diveMuted)
+            Text(new.hosts.joined(separator: "\n")).font(.footnote.monospaced()).foregroundStyle(Color.diveDim)
+            Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                Button { model.pair(new) } label: {
+                    Text(model.pairing == nil ? "Pair" : same ? "Pair again" : "Switch")
+                        .foregroundStyle(Color.diveOnAccent).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                Button { model.newPairing = nil } label: { Text("Cancel").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+        }
+    }
+}
+
 /// Shows a pairing under way, or why it stopped.
 private struct AttemptView: View {
     let attempt: PairingAttempt
     @Environment(AppModel.self) private var model
 
-    /// The sheet keeps its first item, so the progress comes from the model.
-    private var trouble: Trouble? { model.attempt?.trouble }
+    private var trouble: Trouble? { attempt.trouble }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -113,7 +163,7 @@ private struct AttemptView: View {
             Spacer(minLength: 0)
             VStack(spacing: 12) {
                 if trouble == .blocked { SettingsLink() }
-                if model.attempt?.canRetry == true {
+                if attempt.canRetry {
                     Button { model.retryPairing() } label: {
                         Text("Try again").foregroundStyle(Color.diveOnAccent).frame(maxWidth: .infinity)
                     }
@@ -124,12 +174,6 @@ private struct AttemptView: View {
             }
             .controlSize(.large)
         }
-        .multilineTextAlignment(.center)
-        .padding(24)
-        .padding(.top, 12)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(Color.diveSurface)
-        .interactiveDismissDisabled()
     }
 }
 

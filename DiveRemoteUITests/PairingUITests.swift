@@ -21,6 +21,9 @@ final class PairingUITests: XCTestCase {
 
         let print = String(repeating: "A", count: 43)
         app.open(URL(string: "diveremote://pair?v=2&h=Studio-Mac.local,10.255.255.1&p=47847&f=\(print)&c=test")!)
+        XCTAssert(app.staticTexts["Pair with Studio-Mac?"].waitForExistence(timeout: 10))
+        shoot("confirm")
+        app.buttons["Pair"].tap()
         XCTAssert(app.staticTexts["Pairing with Studio-Mac"].waitForExistence(timeout: 10))
         shoot("pairing")
         XCTAssert(app.staticTexts["Not paired"].waitForExistence(timeout: 60))

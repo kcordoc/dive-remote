@@ -11,6 +11,8 @@ final class DiveRemoteUITests: XCTestCase {
         let open = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
         if open.waitForExistence(timeout: 2) {
             open.tap()
+            let pair = app.buttons.matching(NSPredicate(format: "label IN {'Pair', 'Pair again', 'Switch'}")).firstMatch
+            if pair.waitForExistence(timeout: 5) { pair.tap() }
             _ = app.tabBars.firstMatch.waitForExistence(timeout: 10)
         }
         app.launch()

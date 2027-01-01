@@ -17,7 +17,7 @@ enum Approval: Identifiable {
     }
 }
 
-/// A link the user opened while another pairing is in place.
+/// A link the user opened, waiting for a yes. Any app or web page can open one.
 enum NewPairing {
     case ready(Pairing)
     case code(PairingOffer)
@@ -26,6 +26,26 @@ enum NewPairing {
         switch self {
         case .ready(let pairing): pairing.macName
         case .code(let offer): offer.address.macName
+        }
+    }
+
+    var hosts: [String] {
+        switch self {
+        case .ready(let pairing): [pairing.host]
+        case .code(let offer): offer.address.hosts
+        }
+    }
+}
+
+/// The app shows one sheet at a time, and pairing goes first.
+enum RootSheet: Identifiable {
+    case pairing
+    case approval(Approval)
+
+    var id: String {
+        switch self {
+        case .pairing: "pairing"
+        case .approval(let approval): approval.id
         }
     }
 }
@@ -47,8 +67,16 @@ struct PairingAttempt: Identifiable {
 @MainActor @Observable
 final class AppModel {
     private(set) var pairing: Pairing? {
-        didSet { client = pairing.map(MacClient.init) }
+        didSet {
+            client = pairing.map(MacClient.init)
+            session += 1
+            loadingNodes = false
+            busyNode = nil
+            brainBusy = false
+        }
     }
+    /// Changes with each pairing, so nothing from the one before carries over.
+    private(set) var session = 0
     /// Kept between requests, because it remembers where the Mac answered.
     fileprivate var client: MacClient?
     var newPairing: NewPairing?
@@ -57,6 +85,7 @@ final class AppModel {
     private let save: (Pairing) -> Bool
     var tab = AppTab.ask
     var approval: Approval?
+    var sheet: RootSheet? { newPairing != nil || attempt != nil ? .pairing : approval.map(RootSheet.approval) }
     var notice: String?
 
     fileprivate(set) var trouble: Trouble?
@@ -122,9 +151,9 @@ final class AppModel {
         if let offer = PairingOffer(link: url) {
             // The same link can arrive twice while its code is already on the way.
             if let attempt, attempt.offer == offer, attempt.trouble == nil { return }
-            if pairing == nil { pair(.code(offer)) } else { newPairing = .code(offer) }
+            newPairing = .code(offer)
         } else if let new = Pairing(link: url) {
-            if pairing == nil { pair(.ready(new)) } else if new != pairing { newPairing = .ready(new) }
+            if new != pairing { newPairing = .ready(new) }
         } else {
             notice = "That pairing link isn't valid."
         }
@@ -145,6 +174,7 @@ final class AppModel {
     }
 
     func pair(_ new: NewPairing) {
+        newPairing = nil
         switch new {
         case .ready(let pairing):
             cancelPairing()
@@ -231,35 +261,62 @@ final class AppModel {
         pointer = nil
         travel = .zero
         scrollTravel = 0
+        snapshot = 0
+        nodesError = nil
+        keys = []
+        held = []
+        stopping = false
+        answered = nil
     }
 
     // MARK: Connection
+
+    /// Asks the Mac something. An answer that comes after the pairing changed counts as cancelled.
+    fileprivate func ask<Answer: Sendable>(_ question: (MacClient) async throws -> Answer) async throws -> Answer {
+        guard let client else { throw CancellationError() }
+        let asked = session
+        do {
+            let answer = try await question(client)
+            guard asked == session else { throw CancellationError() }
+            return answer
+        } catch {
+            throw asked == session ? error : CancellationError()
+        }
+    }
 
     /// Runs whenever the app comes to the front.
     func connect() async {
         guard let client else { return }
         await client.route?.recheck()
         do {
-            status = try await client.call("status")
+            status = try await ask { try await $0.call("status") }
             trouble = nil
             follow()
         } catch {
             note(error)
             // A task goes on behind the lock screen.
-            if case .locked = trouble { follow() }
+            if trouble?.isLocked == true { follow() }
         }
         await checkConnection()
     }
 
     func checkConnection() async {
-        connection = await client?.route?.usesTailscale.map { $0 ? "Tailscale" : "Wi-Fi" }
+        let asked = session
+        let usesTailscale = await client?.route?.usesTailscale
+        guard asked == session else { return }
+        connection = usesTailscale.map { $0 ? "Tailscale" : "Wi-Fi" }
     }
 
     /// Sorts a failure into something that stands in the way of everything, or an answer to one request.
     @discardableResult
     fileprivate func note(_ error: any Error) -> String? {
         guard let new = Trouble(error, address: pairing?.address) else { return nil }
-        if case .said = new, (error as? MacError)?.status != 502 { trouble = nil } else { trouble = new }
+        if case .said = new, (error as? MacError)?.status != 502 {
+            // Tasks and the local model answer even while the Mac is locked.
+            if trouble?.isLocked != true { trouble = nil }
+        } else {
+            trouble = new
+        }
         if new == .unpaired {
             stopPolling()
             running = false
@@ -271,16 +328,18 @@ final class AppModel {
     // MARK: Tap
 
     func observe() async {
-        guard let client else { return }
+        guard client != nil else { return }
         loadingNodes = true
-        defer { loadingNodes = false }
+        let asked = session
+        defer { if asked == session { loadingNodes = false } }
         do {
-            var reply: ObserveReply = try await client.call("observe")
+            var reply: ObserveReply = try await ask { try await $0.call("observe") }
             // Web pages fill in their list a moment after the first look.
             if reply.sparse || reply.nodes.isEmpty {
                 show(reply)
                 try await Task.sleep(for: .milliseconds(700))
-                reply = try await client.call("observe")
+                guard asked == session else { return }
+                reply = try await ask { try await $0.call("observe") }
             }
             show(reply)
             trouble = nil
@@ -356,7 +415,7 @@ final class AppModel {
 
     /// One request at a time keeps the letters in order; whatever is typed meanwhile goes together.
     private func sendKeys() {
-        guard !sendingKeys, let client else { return }
+        guard !sendingKeys, client != nil else { return }
         sendingKeys = true
         Task {
             defer { sendingKeys = false }
@@ -366,16 +425,19 @@ final class AppModel {
                 case .press(let key): ("hotkey", ["keys": key])
                 }
                 do {
-                    let reply: ActReply = try await client.call(
-                        "act", ["tool": tool, "args": args, "snapshot": snapshot], timeout: 30)
+                    let body: JSONBody = ["tool": tool, "args": args, "snapshot": snapshot]
+                    let reply: ActReply = try await ask { try await $0.call("act", body, timeout: 30) }
                     trouble = nil
                     if let label = reply.needs_approval {
                         keys = []
                         approval = .tap(label: label, tool: tool, args: args)
                     }
                 } catch {
-                    keys = []
-                    if let message = note(error) { notice = message }
+                    // Otherwise the keys are already for another Mac.
+                    if let message = note(error) {
+                        keys = []
+                        notice = message
+                    }
                 }
             }
             changes += 1
@@ -405,12 +467,13 @@ final class AppModel {
     }
 
     func act(_ tool: String, _ args: JSONBody, node: String? = nil, approved: Bool = false) async {
-        guard let client, busyNode == nil else { return }
+        guard client != nil, busyNode == nil else { return }
         busyNode = node ?? "screen"
-        defer { busyNode = nil }
+        let asked = session
+        defer { if asked == session { busyNode = nil } }
         do {
-            let reply: ActReply = try await client.call(
-                "act", ["tool": tool, "args": args, "snapshot": snapshot, "approved": approved], timeout: 30)
+            let body: JSONBody = ["tool": tool, "args": args, "snapshot": snapshot, "approved": approved]
+            let reply: ActReply = try await ask { try await $0.call("act", body, timeout: 30) }
             trouble = nil
             if let label = reply.needs_approval {
                 approval = .tap(label: label, tool: tool, args: args)
@@ -434,9 +497,8 @@ final class AppModel {
             if yes { await act(tool, args, approved: true) }
         case .task(let pending):
             answered = pending.id
-            guard let client else { return }
             do {
-                let _: OKReply = try await client.call("run/approve", ["id": pending.id, "approve": yes])
+                let _: OKReply = try await ask { try await $0.call("run/approve", ["id": pending.id, "approve": yes]) }
             } catch {
                 if let message = note(error) { notice = message }
             }
@@ -453,10 +515,11 @@ final class AppModel {
 
     func start(_ text: String, brain: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let client, !text.isEmpty else { return false }
+        guard !text.isEmpty else { return false }
+        let body: JSONBody = ["goal": text, "brain": choice(brain)]
         let reply: StartReply
         do {
-            reply = try await client.call("run", ["goal": text, "brain": choice(brain)])
+            reply = try await ask { try await $0.call("run", body) }
         } catch {
             if let message = note(error) { notice = message }
             return false
@@ -481,9 +544,8 @@ final class AppModel {
     }
 
     func unqueue(_ task: QueuedTask) async {
-        guard let client else { return }
         do {
-            let _: OKReply = try await client.call("run/unqueue", ["id": task.id])
+            let _: OKReply = try await ask { try await $0.call("run/unqueue", ["id": task.id]) }
             queue.removeAll { $0.id == task.id }
         } catch {
             if let message = note(error) { notice = message }
@@ -491,10 +553,9 @@ final class AppModel {
     }
 
     func stop() async {
-        guard let client else { return }
         stopping = true
         do {
-            let _: OKReply = try await client.call("run/stop")
+            let _: OKReply = try await ask { try await $0.call("run/stop") }
         } catch {
             stopping = false
             if let message = note(error) { notice = "\(message) The task may still be running." }
@@ -513,7 +574,7 @@ final class AppModel {
                     guard !Task.isCancelled, let self else { return }
                     misses = 0
                     // The Mac reports on its task even while it's locked.
-                    if case .locked = self.trouble {} else { self.trouble = nil }
+                    if self.trouble?.isLocked != true { self.trouble = nil }
                     self.show(reply, after: after)
                     if !reply.running { break }
                 } catch {
@@ -559,9 +620,8 @@ final class AppModel {
     // MARK: Mac
 
     func loadApps(_ query: String = "") async {
-        guard let client else { return }
         do {
-            let reply: AppsReply = try await client.call("apps", ["query": query])
+            let reply: AppsReply = try await ask { try await $0.call("apps", ["query": query]) }
             guard !Task.isCancelled else { return }
             windows = reply.windows
             foundApps = reply.apps
@@ -572,9 +632,8 @@ final class AppModel {
     }
 
     func focus(_ window: MacWindow) async {
-        guard let client else { return }
         do {
-            let _: OKReply = try await client.call("focus", ["id": window.id])
+            let _: OKReply = try await ask { try await $0.call("focus", ["id": window.id]) }
             changes += 1
             if tab == .tap { await observe() } else { tab = .tap }
         } catch {
@@ -583,11 +642,14 @@ final class AppModel {
     }
 
     func brain(_ action: String) async {
-        guard let client, !brainBusy else { return }
+        guard !brainBusy else { return }
         brainBusy = action != "status"
-        defer { brainBusy = false }
+        let asked = session
+        defer { if asked == session { brainBusy = false } }
         do {
-            let reply: BrainReply = try await client.call("brain", ["action": action], timeout: 110)
+            let reply: BrainReply = try await ask {
+                try await $0.call("brain", ["action": action], timeout: 110, look: action == "status")
+            }
             brainLoaded = reply.loaded
             brainText = action == "status" ? reply.text.capitalizedFirst : reply.loaded ? "Running" : "Not running"
         } catch {
@@ -598,9 +660,8 @@ final class AppModel {
     // MARK: Screen
 
     func screen(_ region: CGRect? = nil, since: String? = nil) async throws -> ScreenFrame {
-        guard let client else { throw CancellationError() }
         do {
-            let frame = try await client.screen(region, since: since)
+            let frame = try await ask { try await $0.screen(region, since: since) }
             trouble = nil
             if mover == nil { pointer = frame.pointer }
             return frame
@@ -630,11 +691,13 @@ extension AppModel {
         }
     }
 
-    /// Where the pointer is once any motion still on its way has landed.
+    /// Where the pointer is once any motion still on its way has landed. Nil if the phone changed Macs meanwhile.
     func settledPointer() async -> CGPoint? {
+        let asked = session
         await mover?.value
+        guard asked == session else { return nil }
         if pointer == nil { _ = await send([:]) }
-        return pointer
+        return asked == session ? pointer : nil
     }
 
     func clickAtPointer(_ extra: JSONBody = [:]) async {
@@ -643,7 +706,9 @@ extension AppModel {
     }
 
     func drag(from start: CGPoint) async {
+        let asked = session
         await mover?.value
+        guard asked == session else { return }
         _ = await send(["from": [Int(start.x), Int(start.y)]])
         changes += 1
     }
@@ -664,9 +729,8 @@ extension AppModel {
     }
 
     private func send(_ body: JSONBody) async -> Bool {
-        guard let client else { return false }
         do {
-            let reply: PointerReply = try await client.call("pointer", body, timeout: 10)
+            let reply: PointerReply = try await ask { try await $0.call("pointer", body, timeout: 10) }
             pointer = CGPoint(x: reply.x, y: reply.y)
             trouble = nil
             return true

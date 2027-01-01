@@ -20,7 +20,7 @@ Dive Remote talks straight to BUA Dive on your Mac over Wi-Fi. If you use [Tails
 
 1. Put the iPhone on the same Wi-Fi as the Mac.
 2. On the Mac, open BUA Dive, go to **Settings → Phone**, turn on **Allow control from iPhone** and press **Pair iPhone**.
-3. Scan the code with the iPhone's Camera and open the link. If iOS asks, let Dive Remote find devices on your local network.
+3. Scan the code with the iPhone's Camera, open the link and tap **Pair**. If iOS asks, let Dive Remote find devices on your local network.
 
 The code works once and expires after two minutes. You can also press **Copy link** on the Mac and paste the link into Dive Remote.
 

@@ -188,8 +188,9 @@ struct MacClient: Sendable {
         return Pairing(address: offer.address, key: reply.key, name: reply.name)
     }
 
-    func call<Reply: Decodable>(_ path: String, _ body: JSONBody = [:], timeout: TimeInterval = 20) async throws -> Reply {
-        try JSONDecoder().decode(Reply.self, from: try await send(path, body, timeout: timeout).0)
+    /// `look` marks a request that changes nothing on a path that otherwise does.
+    func call<Reply: Decodable>(_ path: String, _ body: JSONBody = [:], timeout: TimeInterval = 20, look: Bool = false) async throws -> Reply {
+        try JSONDecoder().decode(Reply.self, from: try await send(path, body, timeout: timeout, look: look).0)
     }
 
     func screen(_ region: CGRect? = nil, since: String? = nil) async throws -> ScreenFrame {
@@ -211,14 +212,15 @@ struct MacClient: Sendable {
         return ScreenFrame(shot: shot, id: id, pointer: pointer)
     }
 
-    private func send(_ path: String, _ body: JSONBody, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
-        guard let route else {
+    private func send(_ path: String, _ body: JSONBody, timeout: TimeInterval, look: Bool = false) async throws -> (Data, HTTPURLResponse) {
+        do {
+            if let route { return try Self.answer(try await route.send(path, body, timeout: timeout)) }
             let request = try Self.request(pairing.url, path, body, key: pairing.key, timeout: timeout)
             return try Self.answer(try await Self.session.data(for: request))
-        }
-        do {
-            return try Self.answer(try await route.send(path, body, timeout: timeout))
-        } catch RouteError.unsure where Self.looks.contains(path) {
+        } catch let error as URLError where error.code != .cancelled {
+            let problem = RouteError(error)
+            throw problem == .unsure && (look || Self.looks.contains(path)) ? .unreachable : problem
+        } catch RouteError.unsure where look || Self.looks.contains(path) {
             throw RouteError.unreachable
         }
     }
@@ -252,6 +254,14 @@ enum RouteError: Error {
     case mismatch
     /// The request went out and no reply came back.
     case unsure
+
+    /// For a request that failed on the way.
+    init(_ error: URLError) {
+        self = switch error.code {
+        case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet: .unreachable
+        default: .unsure
+        }
+    }
 }
 
 /// Picks the address a paired Mac answers on, and sends requests only there.
@@ -304,11 +314,7 @@ actor MacRoute {
         } catch let error as URLError {
             try Task.checkCancellation()
             if current == host { current = nil }
-            throw switch error.code {
-            case .cancelled: RouteError.mismatch
-            case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet: RouteError.unreachable
-            default: RouteError.unsure
-            }
+            throw error.code == .cancelled ? RouteError.mismatch : RouteError(error)
         }
     }
 

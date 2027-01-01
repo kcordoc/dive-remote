@@ -20,8 +20,7 @@ enum Trouble: Equatable {
         switch error {
         case is CancellationError: return nil
         case let error as URLError where error.code == .cancelled: return nil
-        case is URLError: self = address.map { .unreachable(tailscale: $0.hasTailscale) } ?? .onlyTailscale
-        case RouteError.unreachable: self = .unreachable(tailscale: address?.hasTailscale == true)
+        case is URLError, RouteError.unreachable: self = address.map { .unreachable(tailscale: $0.hasTailscale) } ?? .onlyTailscale
         case RouteError.blocked: self = .blocked
         case RouteError.mismatch: self = .mismatch
         case RouteError.unsure: self = .unsure
@@ -58,6 +57,8 @@ enum Trouble: Equatable {
         case .unknown: "The Mac sent something this app doesn't understand."
         }
     }
+
+    var isLocked: Bool { if case .locked = self { true } else { false } }
 
     /// Nothing reached the Mac, so the same code may still work.
     var canRetryCode: Bool {
