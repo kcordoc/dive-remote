@@ -6,7 +6,7 @@ import java.net.URLDecoder
 import java.util.Base64
 import kotlinx.serialization.Serializable
 
-/** The Mac this phone controls. The key is encrypted by the Keystore and stays on this device. */
+/** The computer this phone controls, a Mac or a Windows PC. The code calls either one the Mac. The key is encrypted by the Keystore and stays on this device. */
 @Serializable
 data class Pairing(
     val url: String,
@@ -14,8 +14,11 @@ data class Pairing(
     /** Set when the Mac made the pairing itself, missing when it came from `remote.json`. */
     val name: String? = null,
     val address: MacAddress? = null,
+    /** "macos" or "windows", missing when the pairing came from an older BUA Dive or `remote.json`. */
+    val platform: String? = null,
 ) {
-    constructor(address: MacAddress, key: String, name: String?) : this(address.url(address.hosts[0]), key, name, address)
+    constructor(address: MacAddress, key: String, name: String?, platform: String? = null) :
+        this(address.url(address.hosts[0]), key, name, address, platform)
 
     val host: String get() = uri(url)?.host ?: ""
     val macName: String get() = name ?: host.substringBefore('.')

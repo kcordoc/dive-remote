@@ -353,7 +353,7 @@ private fun ZoomableScreen(full: ScreenPicture, detail: ScreenPicture?, pointer:
             .clipToBounds()
             .onSizeChanged { view = it }
             .testTag("screen")
-            .semantics { contentDescription = "The Mac's screen" }
+            .semantics { contentDescription = "The computer's screen" }
             .pointerInput(Unit) {
                 var glide: Job? = null
                 awaitEachGesture {

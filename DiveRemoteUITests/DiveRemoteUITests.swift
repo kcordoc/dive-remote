@@ -26,7 +26,7 @@ final class DiveRemoteUITests: XCTestCase {
     }
 
     private func bringCalculatorForward() {
-        app.tabBars.buttons["Mac"].tap()
+        app.tabBars.buttons["Computer"].tap()
         let search = app.searchFields.firstMatch
         XCTAssert(search.waitForExistence(timeout: 10))
         shoot("mac")
@@ -64,7 +64,7 @@ final class DiveRemoteUITests: XCTestCase {
         app.tabBars.buttons["Controls"].tap()
         sleep(5)
         shoot("tap")
-        app.tabBars.buttons["Mac"].tap()
+        app.tabBars.buttons["Computer"].tap()
         sleep(3)
         shoot("mac")
         app.tabBars.buttons["Screen"].tap()
@@ -149,7 +149,7 @@ final class DiveRemoteUITests: XCTestCase {
         app.tabBars.buttons["Controls"].tap()
         let delete = app.buttons["Delete everything"]
         XCTAssert(delete.waitForExistence(timeout: 15))
-        XCTAssert(app.staticTexts["Password. Type this one on the Mac."].exists || app.buttons["Secret"].exists)
+        XCTAssert(app.staticTexts["Password. Type this one on the computer."].exists || app.buttons["Secret"].exists)
         let before = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Deleted' OR label BEGINSWITH 'Nothing'")).firstMatch.label
 
         delete.tap()

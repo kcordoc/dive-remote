@@ -29,9 +29,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
-        NSMicrophoneUsageDescription: Hands-free listens for the tasks you say to your Mac.
-        NSSpeechRecognitionUsageDescription: Hands-free turns what you say into a task for your Mac.
-        NSLocalNetworkUsageDescription: Dive Remote connects to your Mac over your Wi-Fi.
+        NSMicrophoneUsageDescription: Hands-free listens for the tasks you say to your computer.
+        NSSpeechRecognitionUsageDescription: Hands-free turns what you say into a task for your computer.
+        NSLocalNetworkUsageDescription: Dive Remote connects to your computer over your Wi-Fi.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:

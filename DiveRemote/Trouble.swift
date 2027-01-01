@@ -44,17 +44,17 @@ enum Trouble: Equatable {
     var message: String {
         switch self {
         case .unreachable(let tailscale):
-            "Can't reach the Mac. Check that it's awake and on the same Wi-Fi as this iPhone."
+            "Can't reach the computer. Check that it's awake and on the same Wi-Fi as this iPhone."
                 + (tailscale ? " Away from that Wi-Fi, turn on Tailscale on both." : "")
-        case .onlyTailscale: "Can't reach the Mac. Check that Tailscale is on here and the Mac is running."
+        case .onlyTailscale: "Can't reach the computer. Check that Tailscale is on here and the computer is running."
         case .blocked: "This iPhone doesn't let Dive Remote use your local network. Turn on Local Network in the app's settings."
-        case .mismatch: "Something else answered instead of your Mac, so nothing was sent. If phone access was reset on the Mac, pair again."
-        case .unsure: "The connection dropped. The Mac may have received that, so check before you try again."
-        case .unpaired: "The Mac no longer accepts this iPhone. Pair it again from the Mac."
+        case .mismatch: "Something else answered instead of your computer, so nothing was sent. If phone access was reset on the computer, pair again."
+        case .unsure: "The connection dropped. The computer may have received that, so check before you try again."
+        case .unpaired: "The computer no longer accepts this iPhone. Pair it again from the computer."
         case .locked(let message), .said(let message): message
-        case .usedCode: "This code expired or was already used. If you didn't use it, press Disconnect phones on the Mac, then get a new code."
-        case .lostCode: "The connection dropped before the Mac answered. Get a new code on the Mac and scan it."
-        case .unknown: "The Mac sent something this app doesn't understand."
+        case .usedCode: "This code expired or was already used. If you didn't use it, press Disconnect phones on the computer, then get a new code."
+        case .lostCode: "The connection dropped before the computer answered. Get a new code on the computer and scan it."
+        case .unknown: "The computer sent something this app doesn't understand."
         }
     }
 

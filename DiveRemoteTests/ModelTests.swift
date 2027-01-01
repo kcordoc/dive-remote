@@ -87,6 +87,37 @@ struct ModelTests {
         try await wait { mac.requests.last?.key == "Bearer new-key" }
     }
 
+    @Test func aWindowsPCGetsWindowsKeys() async throws {
+        let pc = try await TestMac("127.0.0.1") { request in
+            switch request.path {
+            case "/v1/pair": TestMac.ok(#"{"key":"new-key","name":"Office","platform":"windows"}"#)
+            case "/v1/act": TestMac.ok(#"{"ok":true}"#)
+            default: TestMac.ok("{}")
+            }
+        }
+        let model = AppModel(nil) { _ in true }
+        #expect(!model.onWindows)
+        model.pair(.code(PairingOffer(address: address(pc), code: "code")))
+        try await wait { model.pairing?.key == "new-key" }
+        #expect(model.pairing?.platform == "windows")
+        #expect(model.onWindows)
+        model.held = ["win", "shift"]
+        model.tapKey("s")
+        try await wait { pc.requests.contains { $0.body.contains("shift+win+s") } }
+    }
+
+    /// A pairing from `remote.json` doesn't say, so the status does.
+    @Test func theStatusSaysWhichComputer() async throws {
+        let pc = try await TestMac("127.0.0.1") { request in
+            guard request.path == "/v1/status" else { return TestMac.ok(#"{"running":false,"steps":[],"next":0}"#) }
+            return TestMac.ok(#"{"platform":"windows","front":{"id":1,"app":"Notepad","title":"","front":true,"minimized":false},"main_model":"m","running":false}"#)
+        }
+        let model = AppModel(pairing(pc)) { _ in true }
+        #expect(!model.onWindows)
+        await model.connect()
+        #expect(model.onWindows)
+    }
+
     @Test func onlyTheCertificateProvesTheSameMac() async throws {
         let mac = try await TestMac("127.0.0.1")
         let model = AppModel(pairing(mac)) { _ in true }

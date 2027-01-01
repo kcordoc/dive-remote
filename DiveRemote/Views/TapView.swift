@@ -39,7 +39,7 @@ struct TapView: View {
     @ViewBuilder private var emptyState: some View {
         if shown.isEmpty {
             if model.loadingNodes {
-                ProgressView("Reading the Mac's window…")
+                ProgressView("Reading the computer's window…")
             } else if !search.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else {
@@ -75,19 +75,23 @@ private struct TapToolbar: ToolbarContent {
 struct KeysMenu: View {
     @Environment(AppModel.self) private var model
 
-    private static let keys = [
-        ("Return", "enter", "return"), ("Escape", "escape", "escape"), ("Tab", "tab", "arrow.right.to.line"),
-        ("Close Window", "cmd+w", "xmark"), ("Back", "cmd+[", "chevron.left"), ("Undo", "cmd+z", "arrow.uturn.backward"),
-        ("Copy", "cmd+c", "doc.on.doc"), ("Paste", "cmd+v", "clipboard"),
-    ]
+    private var keys: [(String, String, String)] {
+        let windows = model.onWindows
+        let main = windows ? "ctrl" : "cmd"
+        return [
+            ("Return", "enter", "return"), ("Escape", "escape", "escape"), ("Tab", "tab", "arrow.right.to.line"),
+            ("Close Window", "\(main)+w", "xmark"), ("Back", windows ? "alt+left" : "cmd+[", "chevron.left"),
+            ("Undo", "\(main)+z", "arrow.uturn.backward"), ("Copy", "\(main)+c", "doc.on.doc"), ("Paste", "\(main)+v", "clipboard"),
+        ]
+    }
 
     var body: some View {
-        Menu("Keys", systemImage: "command") {
+        Menu("Keys", systemImage: model.onWindows ? "keyboard" : "command") {
             ControlGroup {
                 Button("Scroll Up", systemImage: "arrow.up") { Task { await model.scroll("up") } }
                 Button("Scroll Down", systemImage: "arrow.down") { Task { await model.scroll("down") } }
             }
-            ForEach(Self.keys, id: \.0) { name, keys, symbol in
+            ForEach(keys, id: \.0) { name, keys, symbol in
                 Button(name, systemImage: symbol) { Task { await model.press(keys) } }
             }
         }
@@ -184,7 +188,7 @@ private struct NodeButton: View {
                     .font(.body.weight(.medium))
                     .lineLimit(2)
                 if node.protected {
-                    Text("Password. Type this one on the Mac.").font(.footnote).foregroundStyle(Color.diveDim)
+                    Text("Password. Type this one on the computer.").font(.footnote).foregroundStyle(Color.diveDim)
                 } else if let value = node.value, !value.isEmpty, node.role != "chk", node.role != "rad" {
                     Text(value).font(.footnote).foregroundStyle(Color.diveDim).lineLimit(1)
                 }
@@ -241,7 +245,7 @@ struct TypeView: View {
                 .listRowBackground(Color.diveElevated)
             }
             .diveScreen()
-            .navigationTitle(node.map { $0.label.isEmpty ? "Text field" : $0.label } ?? "Type on the Mac")
+            .navigationTitle(node.map { $0.label.isEmpty ? "Text field" : $0.label } ?? "Type on the computer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardCommandKey
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.RadioButtonChecked
@@ -82,7 +83,7 @@ fun TapView() {
             }
             model.loadingNodes -> Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Spinner(size = 28.dp)
-                Words("Reading the Mac's window…", color = Theme.muted)
+                Words("Reading the computer's window…", color = Theme.muted)
             }
             search.isNotEmpty() -> NoResults(search, Modifier.weight(1f))
             else -> Empty(
@@ -102,18 +103,23 @@ private val macKeys = listOf(
     "Undo" to "cmd+z", "Copy" to "cmd+c", "Paste" to "cmd+v",
 )
 
+private val windowsKeys = listOf(
+    "Return" to "enter", "Escape" to "escape", "Tab" to "tab", "Close Window" to "ctrl+w", "Back" to "alt+left",
+    "Undo" to "ctrl+z", "Copy" to "ctrl+c", "Paste" to "ctrl+v",
+)
+
 /** Keys and scrolling, for whatever is in front on the Mac. */
 @Composable
 fun KeysMenu() {
     val model = LocalModel.current
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(Icons.Rounded.KeyboardCommandKey, "Keys") { open = true }
+        IconButton(if (model.onWindows) Icons.Rounded.Keyboard else Icons.Rounded.KeyboardCommandKey, "Keys") { open = true }
         Choices(open, { open = false }) {
             // Scrolling often takes more than one go, so the list stays.
             Choice("Scroll Up") { model.launch { scroll("up") } }
             Choice("Scroll Down") { model.launch { scroll("down") } }
-            for ((name, keys) in macKeys) {
+            for ((name, keys) in if (model.onWindows) windowsKeys else macKeys) {
                 Choice(name) {
                     open = false
                     model.launch { press(keys) }
@@ -189,7 +195,7 @@ private fun NodeButton(node: MacNode, tile: Boolean, modifier: Modifier, edit: (
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Words(name, style = medium, maxLines = 2)
                         if (node.protected) {
-                            Words("Password. Type this one on the Mac.", style = Theme.footnote, color = Theme.dim)
+                            Words("Password. Type this one on the computer.", style = Theme.footnote, color = Theme.dim)
                         } else if (!node.value.isNullOrEmpty() && node.role != "chk" && node.role != "rad") {
                             Words(node.value, style = Theme.footnote, color = Theme.dim, maxLines = 1)
                         }

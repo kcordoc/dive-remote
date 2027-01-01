@@ -53,7 +53,7 @@ fun MacView() {
     LaunchedEffect(Unit) { model.brain("status") }
 
     Column(Modifier.fillMaxSize().background(Theme.void)) {
-        Header("Mac") {
+        Header("Computer") {
             IconButton(Icons.Rounded.Refresh, "Refresh") {
                 model.launch {
                     loadApps(search)
@@ -62,7 +62,7 @@ fun MacView() {
                 }
             }
         }
-        Field(search, { search = it }, "Open an app on the Mac", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), Icons.Rounded.Search)
+        Field(search, { search = it }, "Open an app on the computer", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), Icons.Rounded.Search)
         OfflineBanner()
         if (search.isNotEmpty() && model.foundApps.isEmpty()) {
             NoResults(search, Modifier.weight(1f))
@@ -80,7 +80,7 @@ fun MacView() {
                         }
                     }
                     if (model.status?.local_control == true) BrainGroup()
-                    Group("This Mac") {
+                    Group("This computer") {
                         Fact("Name", model.pairing?.macName.orEmpty())
                         model.connection?.let { Fact("Connection", it) }
                         Fact("Model", model.status?.main_model ?: "…")
@@ -90,7 +90,7 @@ fun MacView() {
             }
         }
     }
-    if (confirmUnpair) Alert("Unpair from this Mac?", null, { confirmUnpair = false }, "Unpair") { model.unpair() }
+    if (confirmUnpair) Alert("Unpair from this computer?", null, { confirmUnpair = false }, "Unpair") { model.unpair() }
 }
 
 @Composable

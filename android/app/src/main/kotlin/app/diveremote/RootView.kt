@@ -82,7 +82,7 @@ fun RootView() {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.end() }
     LaunchedEffect(model.finished.firstOrNull()) { voice.announce(model.finished) }
     LaunchedEffect(model.approval?.id) {
-        if (model.approval != null) voice.say("The Mac needs a yes. Check your phone.")
+        if (model.approval != null) voice.say("The computer needs a yes. Check your phone.")
     }
     DisposableEffect(voice.on) {
         view.keepScreenOn = voice.on
@@ -95,7 +95,7 @@ private val AppTab.title: String
         AppTab.ASK -> "Ask"
         AppTab.TAP -> "Controls"
         AppTab.SCREEN -> "Screen"
-        AppTab.MAC -> "Mac"
+        AppTab.MAC -> "Computer"
     }
 
 private val AppTab.icon: ImageVector
@@ -151,9 +151,9 @@ private fun PairView() {
             Arrangement.spacedBy(24.dp),
         ) {
             Symbol(Icons.Rounded.Devices, Modifier.align(Alignment.CenterHorizontally), size = 64.dp)
-            Words("Pair with your Mac", Modifier.fillMaxWidth(), Theme.title, align = TextAlign.Center)
-            Step(1, "On your Mac, open BUA Dive and go to Settings, then Phone.")
-            Step(2, "Turn on Allow control from iPhone and press Pair iPhone. It works for Android too. A code appears.")
+            Words("Pair with your computer", Modifier.fillMaxWidth(), Theme.title, align = TextAlign.Center)
+            Step(1, "On your computer, open BUA Dive and go to Settings, then Phone.")
+            Step(2, "Turn on Allow control from your phone and press Pair phone. A code appears.")
             Step(3, "Scan it with this phone's camera and open the link.")
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 Words("Have the link instead?", style = Theme.subheadline, color = Theme.muted)
@@ -188,14 +188,14 @@ private fun Confirm(new: NewPairing) {
     val same = model.isSameMac(new)
     val title = when {
         model.pairing == null -> "Pair with ${new.macName}?"
-        same -> "Pair again with this Mac?"
+        same -> "Pair again with this computer?"
         else -> "Switch to ${new.macName}?"
     }
     // Android asks once. Without a yes the Mac is still reachable over Tailscale, so pairing goes on either way.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.pair(new) }
     Symbol(Icons.Rounded.Devices, size = 40.dp)
     Words(title, style = Theme.title3, align = TextAlign.Center)
-    Words("Continue only if you just opened this code in BUA Dive on your own Mac.", color = Theme.muted, align = TextAlign.Center)
+    Words("Continue only if you just opened this code in BUA Dive on your own computer.", color = Theme.muted, align = TextAlign.Center)
     Words(new.hosts.joinToString("\n"), style = Theme.code, color = Theme.dim, align = TextAlign.Center)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WideButton(if (model.pairing == null) "Pair" else if (same) "Pair again" else "Switch", prominent = true) {

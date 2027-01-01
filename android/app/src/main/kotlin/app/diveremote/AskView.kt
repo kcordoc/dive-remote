@@ -74,7 +74,7 @@ fun AskView() {
         OfflineBanner()
         Box(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }) {
             if (blank && model.recent.isEmpty()) {
-                Empty("Ask your Mac", Icons.Rounded.ChatBubbleOutline, "Type or say a task. The Mac does the clicking.")
+                Empty("Ask your computer", Icons.Rounded.ChatBubbleOutline, "Type or say a task. The computer does the clicking.")
             } else {
                 val scroll = rememberScrollState()
                 // Waits for the new lines to be laid out, so the end is where they end.
@@ -194,7 +194,7 @@ private fun Composer(text: String, change: (String) -> Unit, brain: String) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
             Field(
-                text, change, if (model.running) "Queue the next task" else "What should the Mac do?",
+                text, change, if (model.running) "Queue the next task" else "What should the computer do?",
                 Modifier.weight(1f).testTag("task"), maxLines = 5,
                 options = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )

@@ -15,7 +15,7 @@ final class PairingUITests: XCTestCase {
     func testLinkOpensTheClosedApp() throws {
         continueAfterFailure = false
         app.launch()
-        try XCTSkipUnless(app.staticTexts["Pair with your Mac"].waitForExistence(timeout: 5), "This simulator is paired.")
+        try XCTSkipUnless(app.staticTexts["Pair with your computer"].waitForExistence(timeout: 5), "This simulator is paired.")
         shoot("unpaired")
         app.terminate()
 
@@ -31,6 +31,6 @@ final class PairingUITests: XCTestCase {
         app.buttons["Try again"].tap()
         XCTAssert(app.staticTexts["Pairing with Studio-Mac"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
-        XCTAssert(app.staticTexts["Pair with your Mac"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Pair with your computer"].waitForExistence(timeout: 5))
     }
 }

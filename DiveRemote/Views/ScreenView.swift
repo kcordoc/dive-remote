@@ -259,7 +259,7 @@ private final class ScreenScrollView: UIScrollView {
         contentInsetAdjustmentBehavior = .never
         isAccessibilityElement = true
         accessibilityIdentifier = "screen"
-        accessibilityLabel = "The Mac's screen"
+        accessibilityLabel = "The computer's screen"
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

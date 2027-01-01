@@ -68,9 +68,15 @@ private struct KeyRow: View {
         HStack(spacing: 4) {
             key("esc", "escape", "Escape")
             key("tab", "tab", "Tab")
-            modifier("⌃", "ctrl", "Control")
-            modifier("⌥", "option", "Option")
-            modifier("⌘", "cmd", "Command")
+            if model.onWindows {
+                modifier("ctrl", "ctrl", "Control")
+                modifier("alt", "option", "Alt")
+                modifier("win", "win", "Windows")
+            } else {
+                modifier("⌃", "ctrl", "Control")
+                modifier("⌥", "option", "Option")
+                modifier("⌘", "cmd", "Command")
+            }
             modifier("⇧", "shift", "Shift")
             key("←", "left", "Left")
             key("↓", "down", "Down")

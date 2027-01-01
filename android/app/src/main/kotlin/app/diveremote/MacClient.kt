@@ -91,6 +91,8 @@ private val duration = Regex("\\s\\(\\d+ ?ms\\)$")
 
 @Serializable
 data class StatusReply(
+    /** Missing from an older BUA Dive, which only answers phones on a Mac. */
+    val platform: String? = null,
     val front: MacWindow,
     val main_model: String,
     val local_model: String? = null,
@@ -148,7 +150,7 @@ data class BrainReply(val loaded: Boolean, val text: String)
 data class OKReply(val ok: Boolean)
 
 @Serializable
-private class PairReply(val key: String, val name: String? = null)
+private class PairReply(val key: String, val name: String? = null, val platform: String? = null)
 
 /** `rect` is the part of the Mac's screen the picture shows, in the coordinates a click uses. */
 class ScreenShot(val jpeg: ByteArray, val rect: Rect)
@@ -197,7 +199,7 @@ class MacClient(private val pairing: Pairing, phone: Phone) : AutoCloseable {
         val id = answer.headers["X-Frame"]
         if (answer.status == 204) return ScreenFrame(null, id, pointer)
         val parts = answer.numbers("X-Screen-Rect")
-        if (parts.size != 4 || parts[2] <= 0 || parts[3] <= 0) throw MacError(0, "The Mac sent a picture without its position.")
+        if (parts.size != 4 || parts[2] <= 0 || parts[3] <= 0) throw MacError(0, "The computer sent a picture without its position.")
         return ScreenFrame(ScreenShot(answer.body, Rect(Offset(parts[0], parts[1]), androidx.compose.ui.geometry.Size(parts[2], parts[3]))), id, pointer)
     }
 
@@ -254,7 +256,7 @@ class MacClient(private val pairing: Pairing, phone: Phone) : AutoCloseable {
                 }
                 val answer = check(route.send("pair", mapOf("code" to offer.code), 20.seconds))
                 val reply = json.decodeFromString<PairReply>(answer.body.decodeToString())
-                return Pairing(offer.address, reply.key, reply.name)
+                return Pairing(offer.address, reply.key, reply.name, reply.platform)
             }
         }
 
@@ -272,7 +274,7 @@ class MacClient(private val pairing: Pairing, phone: Phone) : AutoCloseable {
             } catch (_: SerializationException) {
                 null
             }
-            val fallback = if (answer.status == 502) "BUA Dive isn't running on the Mac." else "The Mac answered with error ${answer.status}."
+            val fallback = if (answer.status == 502) "BUA Dive isn't running on the computer." else "The computer answered with error ${answer.status}."
             throw MacError(answer.status, said ?: fallback)
         }
     }

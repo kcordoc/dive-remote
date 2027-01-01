@@ -1,12 +1,12 @@
 # Dive Remote
 
-A native iPhone and Android app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Ask your Mac to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the Mac from the phone's keyboard, with a key row for ⌘, ⌥, ⌃, esc, tab and the arrows. Hands-free mode recognizes speech on the phone.
+A native iPhone and Android app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Control a Mac or a Windows PC from either phone. Ask your computer to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the computer from the phone's keyboard, with a key row for esc, tab, the arrows and the modifier keys your computer uses. Hands-free mode recognizes speech on the phone.
 
-Dive Remote talks straight to BUA Dive on your Mac over Wi-Fi. If you use [Tailscale](https://tailscale.com), it also works away from home.
+Dive Remote talks straight to BUA Dive on your computer over Wi-Fi. If you use [Tailscale](https://tailscale.com), it also works away from home.
 
 ## What you need
 
-- A Mac running a version of BUA Dive that has **Settings → Phone**
+- A Mac or a Windows PC running a version of BUA Dive that has **Settings → Phone**
 - An iPhone on iOS 26 or later, or an Android phone on Android 10 or later
 - For the iPhone, Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) to build the app, which isn't on the App Store yet
 - For Android, JDK 17 and the Android SDK, or Android Studio
@@ -24,23 +24,23 @@ Dive Remote talks straight to BUA Dive on your Mac over Wi-Fi. If you use [Tails
 
 Android reads `BUNDLE_PREFIX` from the same `.env`, and works without one. To sign a release, create `android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew bundleRelease`. That file stays out of git too.
 
-On Android, pair the same way as below: scan the code with the phone's camera, or paste the link.
+## Pair with your computer
 
-## Pair with your Mac
+1. Put the phone on the same Wi-Fi as the computer.
+2. On the computer, open BUA Dive, go to **Settings → Phone**, turn on **Allow control from your phone** and press **Pair phone**.
+3. Scan the code with the phone's camera, open the link and tap **Pair**. If the phone asks, let Dive Remote find devices on your local network.
 
-1. Put the iPhone on the same Wi-Fi as the Mac.
-2. On the Mac, open BUA Dive, go to **Settings → Phone**, turn on **Allow control from iPhone** and press **Pair iPhone**.
-3. Scan the code with the iPhone's Camera, open the link and tap **Pair**. If iOS asks, let Dive Remote find devices on your local network.
+The code works once and expires after two minutes. You can also press **Copy link** on the computer and paste the link into Dive Remote.
 
-The code works once and expires after two minutes. You can also press **Copy link** on the Mac and paste the link into Dive Remote.
+To use it away from home, have Tailscale running on the computer when you pair and on the phone when you're out. If you start using Tailscale later, pair again.
 
-To use it away from home, have Tailscale running on the Mac when you pair and on the iPhone when you're out. If you start using Tailscale later, pair again.
+If the phone can't reach the computer, check that the computer is awake. Guest and office networks often keep devices apart, and the firewall may need to allow BUA Dive. On Windows, set the network to **Private** in Windows Settings and allow BUA Dive through Windows Firewall.
 
-If the phone can't reach the Mac, check that the Mac is awake. Guest and office networks often keep devices apart, and the macOS firewall may need to allow BUA Dive.
+The modifier keys and shortcuts follow the computer: ⌃, ⌥ and ⌘ for a Mac, Ctrl, Alt and the Windows key for a PC. Versions of the app from before Windows support always send Mac shortcuts, so update the app before you pair with a PC.
 
 ## Advanced: set up the connection yourself
 
-BUA Dive can also serve the phone on the Mac itself, with a key you make, for `tailscale serve` to publish. This works without **Settings → Phone**, and **Disconnect phones** doesn't affect it.
+On a Mac, BUA Dive can also serve the phone on the Mac itself, with a key you make, for `tailscale serve` to publish. This works without **Settings → Phone**, and **Disconnect phones** doesn't affect it.
 
 1. Make a key: `openssl rand -hex 32 > remote-key && chmod 600 remote-key`
 2. Create `remote.json` next to BUA Dive's `config.json`:
@@ -59,7 +59,7 @@ To upload your own build, create the app record in App Store Connect, add `ASC_K
 
 ## Safety
 
-A paired iPhone can control your Mac, so pair only phones you trust. The connection is encrypted, and the app checks the Mac's certificate before it sends anything. Every request needs the key, which stays in the iPhone's Keychain, and an unanswered approval counts as a no. If you lose a phone, press **Disconnect phones** on the Mac. If you set up the connection yourself, replace the key file instead and restart BUA Dive.
+A paired phone can control your computer, so pair only phones you trust. The connection is encrypted, and the app checks the computer's certificate before it sends anything. Every request needs the key, which the phone keeps encrypted, and an unanswered approval counts as a no. If you lose a phone, press **Disconnect phones** on the computer. If you set up the connection yourself, replace the key file instead and restart BUA Dive.
 
 ## License
 

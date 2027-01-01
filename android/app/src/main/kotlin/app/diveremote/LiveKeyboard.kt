@@ -139,6 +139,9 @@ private class Typing(view: View, private val model: AppModel) : BaseInputConnect
     override fun deleteSurroundingTextInCodePoints(before: Int, after: Int) = deleteSurroundingText(before, after)
 }
 
+private val macModifiers = listOf(Triple("⌃", "ctrl", "Control"), Triple("⌥", "option", "Option"), Triple("⌘", "cmd", "Command"), Triple("⇧", "shift", "Shift"))
+private val windowsModifiers = listOf(Triple("ctrl", "ctrl", "Control"), Triple("alt", "option", "Alt"), Triple("win", "win", "Windows"), Triple("⇧", "shift", "Shift"))
+
 /** The keys a phone's keyboard is missing, sitting on top of it. */
 @Composable
 private fun KeyRow() {
@@ -147,7 +150,7 @@ private fun KeyRow() {
         Key("esc", "Escape") { model.tapKey("escape") }
         Key("tab", "Tab") { model.tapKey("tab") }
         // These stay lit until the next key, so one thumb can make a shortcut.
-        for ((title, name, label) in listOf(Triple("⌃", "ctrl", "Control"), Triple("⌥", "option", "Option"), Triple("⌘", "cmd", "Command"), Triple("⇧", "shift", "Shift"))) {
+        for ((title, name, label) in if (model.onWindows) windowsModifiers else macModifiers) {
             val on = name in model.held
             Key(title, label, on) { model.held = if (on) model.held - name else model.held + name }
         }

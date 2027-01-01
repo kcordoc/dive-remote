@@ -41,8 +41,8 @@ struct AskView: View {
             .overlay {
                 if isBlank, model.recent.isEmpty {
                     ContentUnavailableView(
-                        "Ask your Mac", systemImage: "text.bubble",
-                        description: Text("Type or say a task. The Mac does the clicking."))
+                        "Ask your computer", systemImage: "text.bubble",
+                        description: Text("Type or say a task. The computer does the clicking."))
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -119,7 +119,7 @@ struct AskView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField(model.running ? "Queue the next task" : "What should the Mac do?", text: $text, axis: .vertical)
+                TextField(model.running ? "Queue the next task" : "What should the computer do?", text: $text, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($typing)
                     .padding(12)

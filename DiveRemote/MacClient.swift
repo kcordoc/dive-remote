@@ -54,6 +54,8 @@ struct RunStep: Decodable, Identifiable, Hashable, Sendable {
 }
 
 struct StatusReply: Decodable, Sendable {
+    /// Missing from an older BUA Dive, which only answers phones on a Mac.
+    let platform: String?
     let front: MacWindow
     let main_model: String
     let local_model: String?
@@ -172,7 +174,7 @@ struct MacClient: Sendable {
     /// Trades the code for a key. Keeps looking for the Mac for a while, because nothing gets
     /// through until the user answers the local network prompt.
     static func pair(_ offer: PairingOffer, patience: Duration = .seconds(30)) async throws -> Pairing {
-        struct Reply: Decodable { let key: String, name: String? }
+        struct Reply: Decodable { let key: String, name: String?, platform: String? }
         let route = MacRoute(offer.address, key: nil)
         let deadline = ContinuousClock.now + patience
         while true {
@@ -185,7 +187,7 @@ struct MacClient: Sendable {
         }
         let (data, _) = try answer(try await route.send("pair", ["code": offer.code], timeout: 20))
         let reply = try JSONDecoder().decode(Reply.self, from: data)
-        return Pairing(address: offer.address, key: reply.key, name: reply.name)
+        return Pairing(address: offer.address, key: reply.key, name: reply.name, platform: reply.platform)
     }
 
     /// `look` marks a request that changes nothing on a path that otherwise does.
@@ -206,7 +208,7 @@ struct MacClient: Sendable {
         if response.statusCode == 204 { return ScreenFrame(shot: nil, id: id, pointer: pointer) }
         let parts = (response.value(forHTTPHeaderField: "X-Screen-Rect") ?? "").split(separator: ",").compactMap { Double($0) }
         guard parts.count == 4, parts[2] > 0, parts[3] > 0 else {
-            throw MacError(status: 0, message: "The Mac sent a picture without its position.")
+            throw MacError(status: 0, message: "The computer sent a picture without its position.")
         }
         let shot = ScreenShot(jpeg: data, rect: CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]))
         return ScreenFrame(shot: shot, id: id, pointer: pointer)
@@ -238,7 +240,7 @@ struct MacClient: Sendable {
         guard let http = reply.response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard http.statusCode == 200 || http.statusCode == 204 else {
             let error = try? JSONDecoder().decode([String: String].self, from: reply.data)
-            let fallback = http.statusCode == 502 ? "BUA Dive isn't running on the Mac." : "The Mac answered with error \(http.statusCode)."
+            let fallback = http.statusCode == 502 ? "BUA Dive isn't running on the computer." : "The computer answered with error \(http.statusCode)."
             throw MacError(status: http.statusCode, message: error?["error"] ?? fallback)
         }
         return (reply.data, http)

@@ -115,6 +115,37 @@ class ModelTests {
         wait { mac.requests.last().key == "Bearer new-key" }
     }
 
+    @Test fun aWindowsPCGetsWindowsKeys() = test {
+        val pc = TestMac("127.0.0.1") {
+            when (it.path) {
+                "/v1/pair" -> TestMac.ok("""{"key":"new-key","name":"Office","platform":"windows"}""")
+                "/v1/act" -> TestMac.ok("""{"ok":true}""")
+                else -> TestMac.ok("{}")
+            }
+        }
+        val model = model(null)
+        assertFalse(model.onWindows)
+        model.pair(NewPairing.Code(PairingOffer(address(pc), "code")))
+        wait { model.pairing?.key == "new-key" }
+        assertEquals("windows", model.pairing?.platform)
+        assertTrue(model.onWindows)
+        model.held = setOf("win", "shift")
+        model.tapKey("s")
+        wait { pc.requests.any { "shift+win+s" in it.body } }
+    }
+
+    /** A pairing from `remote.json` doesn't say, so the status does. */
+    @Test fun theStatusSaysWhichComputer() = test {
+        val pc = TestMac("127.0.0.1") {
+            if (it.path == "/v1/status") TestMac.ok("""{"platform":"windows","front":{"id":1,"app":"Notepad","title":"","front":true,"minimized":false},"main_model":"m","running":false}""")
+            else TestMac.ok(idle)
+        }
+        val model = model(pairing(pc))
+        assertFalse(model.onWindows)
+        model.connect()
+        assertTrue(model.onWindows)
+    }
+
     @Test fun onlyTheCertificateProvesTheSameMac() = test {
         val other = NewPairing.Code(PairingOffer(plain, "code"))
         val model = model(pairing(TestMac("127.0.0.1")))

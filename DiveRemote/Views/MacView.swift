@@ -23,12 +23,12 @@ struct MacView: View {
                         }
                     }
                     if model.status?.local_control == true { BrainSection() }
-                    Section("This Mac") {
+                    Section("This computer") {
                         LabeledContent("Name", value: model.pairing?.macName ?? "")
                         if let connection = model.connection { LabeledContent("Connection", value: connection) }
                         LabeledContent("Model", value: model.status?.main_model ?? "…")
                         Button("Unpair", role: .destructive) { confirmUnpair = true }
-                            .confirmationDialog("Unpair from this Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+                            .confirmationDialog("Unpair from this computer?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                                 Button("Unpair", role: .destructive) { model.unpair() }
                             }
                     }
@@ -40,10 +40,10 @@ struct MacView: View {
             .overlay {
                 if !search.isEmpty, model.foundApps.isEmpty { ContentUnavailableView.search(text: search) }
             }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Open an app on the Mac")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Open an app on the computer")
             .safeAreaInset(edge: .top) { OfflineBanner() }
             .refreshable { await refresh() }
-            .navigationTitle("Mac")
+            .navigationTitle("Computer")
         }
         .task(id: search) {
             if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }

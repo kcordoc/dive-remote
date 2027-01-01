@@ -161,7 +161,7 @@ final class AppModel {
 
     func paste(_ text: String) {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "diveremote" else {
-            notice = "That isn't a pairing link. Press Copy link on the Mac, then paste it here."
+            notice = "That isn't a pairing link. Press Copy link on the computer, then paste it here."
             return
         }
         open(url)
@@ -391,9 +391,12 @@ final class AppModel {
         sendKeys()
     }
 
+    /// Windows has other shortcuts and no Command key.
+    var onWindows: Bool { (status?.platform ?? pairing?.platform) == "windows" }
+
     /// A key press, along with whatever modifiers are waiting for it.
     func tapKey(_ key: String) {
-        let combo = ["ctrl", "option", "shift", "cmd"].filter(held.contains) + [key]
+        let combo = ["ctrl", "option", "shift", "cmd", "win"].filter(held.contains) + [key]
         held = []
         keys.append(.press(combo.joined(separator: "+")))
         sendKeys()

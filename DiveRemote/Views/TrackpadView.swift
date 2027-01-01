@@ -62,7 +62,7 @@ private struct TrackpadSurface: UIViewRepresentable {
         view.isAccessibilityElement = true
         view.accessibilityIdentifier = "trackpad"
         view.accessibilityLabel = "Trackpad"
-        view.accessibilityHint = "Drag to move the Mac's pointer."
+        view.accessibilityHint = "Drag to move the computer's pointer."
         view.accessibilityTraits = .allowsDirectInteraction
         return view
     }

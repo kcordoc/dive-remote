@@ -23,7 +23,7 @@ struct RootView: View {
         }
         .onChange(of: model.finished.first) { voice.announce(model.finished) }
         .onChange(of: model.approval?.id) { _, id in
-            if id != nil { voice.say("The Mac needs a yes. Check your phone.") }
+            if id != nil { voice.say("The computer needs a yes. Check your phone.") }
         }
         .alert("Dive Remote", isPresented: $model.notice.isPresent(), presenting: model.notice) { _ in
         } message: { Text($0) }
@@ -39,7 +39,7 @@ private struct MainTabs: View {
             Tab("Ask", systemImage: "text.bubble", value: AppTab.ask) { AskView() }
             Tab("Controls", systemImage: "hand.tap", value: AppTab.tap) { TapView() }
             Tab("Screen", systemImage: "display", value: AppTab.screen) { ScreenView() }
-            Tab("Mac", systemImage: "macmini", value: AppTab.mac) { MacView() }
+            Tab("Computer", systemImage: "desktopcomputer", value: AppTab.mac) { MacView() }
         }
     }
 }
@@ -55,9 +55,9 @@ private struct PairView: View {
                     .foregroundStyle(.tint)
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
-                Text("Pair with your Mac").font(.title.bold()).frame(maxWidth: .infinity)
-                step(1, "On your Mac, open BUA Dive and go to Settings, then Phone.")
-                step(2, "Turn on Allow control from iPhone and press Pair iPhone. A code appears.")
+                Text("Pair with your computer").font(.title.bold()).frame(maxWidth: .infinity)
+                step(1, "On your computer, open BUA Dive and go to Settings, then Phone.")
+                step(2, "Turn on Allow control from your phone and press Pair phone. A code appears.")
                 step(3, "Scan it with this iPhone's Camera and open the link.")
                 VStack(spacing: 8) {
                     Text("Have the link instead?").font(.subheadline).foregroundStyle(Color.diveMuted)
@@ -112,7 +112,7 @@ private struct ConfirmView: View {
     private var same: Bool { model.isSameMac(new) }
 
     private var title: String {
-        if model.pairing == nil { "Pair with \(new.macName)?" } else if same { "Pair again with this Mac?" } else { "Switch to \(new.macName)?" }
+        if model.pairing == nil { "Pair with \(new.macName)?" } else if same { "Pair again with this computer?" } else { "Switch to \(new.macName)?" }
     }
 
     var body: some View {
@@ -122,7 +122,7 @@ private struct ConfirmView: View {
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             Text(title).font(.title3.bold())
-            Text("Continue only if you just opened this code in BUA Dive on your own Mac.").foregroundStyle(Color.diveMuted)
+            Text("Continue only if you just opened this code in BUA Dive on your own computer.").foregroundStyle(Color.diveMuted)
             Text(new.hosts.joined(separator: "\n")).font(.footnote.monospaced()).foregroundStyle(Color.diveDim)
             Spacer(minLength: 0)
             VStack(spacing: 12) {

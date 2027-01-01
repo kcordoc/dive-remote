@@ -2,13 +2,15 @@ import Foundation
 import Network
 import Security
 
-/// The Mac this phone controls. The key lives in the Keychain and stays on this device.
+/// The computer this phone controls, a Mac or a Windows PC. The code calls either one the Mac. The key lives in the Keychain and stays on this device.
 struct Pairing: Codable, Equatable, Sendable {
     let url: URL
     let key: String
     /// Set when the Mac made the pairing itself, missing when it came from `remote.json`.
     var name: String?
     var address: MacAddress?
+    /// "macos" or "windows", missing when the pairing came from an older BUA Dive or `remote.json`.
+    var platform: String?
 
     var host: String { url.host() ?? "" }
     var macName: String { name ?? host.split(separator: ".").first.map(String.init) ?? host }
@@ -20,11 +22,12 @@ struct Pairing: Codable, Equatable, Sendable {
         self.key = key
     }
 
-    init(address: MacAddress, key: String, name: String?) {
+    init(address: MacAddress, key: String, name: String?, platform: String? = nil) {
         url = address.url(address.hosts[0])
         self.key = key
         self.name = name
         self.address = address
+        self.platform = platform
     }
 
     /// `diveremote://pair?url=https://….ts.net:8447&key=…`

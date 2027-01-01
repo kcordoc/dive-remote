@@ -80,7 +80,7 @@ private fun TrackpadSurface(model: AppModel) {
             .background(Theme.elevated, shape)
             .border(1.dp, Theme.border, shape)
             .testTag("trackpad")
-            .clearAndSetSemantics { contentDescription = "Trackpad. Drag to move the Mac's pointer." }
+            .clearAndSetSemantics { contentDescription = "Trackpad. Drag to move the computer's pointer." }
             .pointerInput(model) {
                 // A single tap waits a moment, in case a second one follows.
                 var single: Job? = null

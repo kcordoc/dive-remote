@@ -47,11 +47,11 @@
 		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Dive Remote connects to your Mac over your Wi-Fi.</string>
+	<string>Dive Remote connects to your computer over your Wi-Fi.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hands-free listens for the tasks you say to your Mac.</string>
+	<string>Hands-free listens for the tasks you say to your computer.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Hands-free turns what you say into a task for your Mac.</string>
+	<string>Hands-free turns what you say into a task for your computer.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

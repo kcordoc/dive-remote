@@ -232,7 +232,7 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
     fun paste(text: String) {
         val link = text.trim()
         if (!link.startsWith("diveremote:")) {
-            notice = "That isn't a pairing link. Press Copy link on the Mac, then paste it here."
+            notice = "That isn't a pairing link. Press Copy link on the computer, then paste it here."
             return
         }
         open(link)
@@ -448,9 +448,12 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
         sendKeys()
     }
 
+    /** Windows has other shortcuts and no Command key. */
+    val onWindows: Boolean get() = (status?.platform ?: pairing?.platform) == "windows"
+
     /** A key press, along with whatever modifiers are waiting for it. */
     fun tapKey(key: String) {
-        val combo = listOf("ctrl", "option", "shift", "cmd").filter { it in held } + key
+        val combo = listOf("ctrl", "option", "shift", "cmd", "win").filter { it in held } + key
         held = emptySet()
         keys += Keystroke.Press(combo.joinToString("+"))
         sendKeys()
