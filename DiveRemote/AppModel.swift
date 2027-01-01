@@ -189,8 +189,7 @@ final class AppModel {
             return
         }
         if let address = new.address, address.fingerprint == pairing?.address?.fingerprint {
-            poll?.cancel()
-            poll = nil
+            stopPolling()
         } else {
             forget()
         }
@@ -203,9 +202,13 @@ final class AppModel {
         forget()
     }
 
-    private func forget() {
+    private func stopPolling() {
         poll?.cancel()
         poll = nil
+    }
+
+    private func forget() {
+        stopPolling()
         pairing = nil
         status = nil
         trouble = nil
@@ -258,8 +261,7 @@ final class AppModel {
         guard let new = Trouble(error, address: pairing?.address) else { return nil }
         if case .said = new, (error as? MacError)?.status != 502 { trouble = nil } else { trouble = new }
         if new == .unpaired {
-            poll?.cancel()
-            poll = nil
+            stopPolling()
             running = false
             stopping = false
         }
@@ -467,8 +469,7 @@ final class AppModel {
             return true
         }
         runID = nil
-        poll?.cancel()
-        poll = nil
+        stopPolling()
         goal = text
         steps = []
         result = nil

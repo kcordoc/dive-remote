@@ -31,8 +31,8 @@ struct Pairing: Codable, Equatable, Sendable {
     init?(link: URL) {
         guard link.scheme == "diveremote", link.host() == "pair",
               let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
-              let address = items.first(where: { $0.name == "url" })?.value.flatMap(URL.init(string:)),
-              let key = items.first(where: { $0.name == "key" })?.value
+              let address = items.value("url").flatMap(URL.init(string:)),
+              let key = items.value("key")
         else { return nil }
         self.init(url: address, key: key)
     }
@@ -108,18 +108,20 @@ extension PairingOffer {
     /// `diveremote://pair?v=2&h=My-Mac.local,192.168.1.5&p=47847&f=…&c=…`
     init?(link: URL) {
         guard link.scheme == "diveremote", link.host() == "pair",
-              let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
-        else { return nil }
-        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-        guard value("v") == "2",
-              let hosts = value("h")?.split(separator: ",", omittingEmptySubsequences: false).map(String.init),
+              let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
+              items.value("v") == "2",
+              let hosts = items.value("h")?.split(separator: ",", omittingEmptySubsequences: false).map(String.init),
               (1...6).contains(hosts.count), hosts.allSatisfy(MacAddress.isNearby),
-              let port = value("p").flatMap(Int.init), (1...65535).contains(port),
-              let fingerprint = value("f").flatMap(Data.init(base64URL:)), fingerprint.count == 32,
-              let code = value("c"), !code.isEmpty
+              let port = items.value("p").flatMap(Int.init), (1...65535).contains(port),
+              let fingerprint = items.value("f").flatMap(Data.init(base64URL:)), fingerprint.count == 32,
+              let code = items.value("c"), !code.isEmpty
         else { return nil }
         self.init(address: MacAddress(hosts: hosts, port: port, fingerprint: fingerprint), code: code)
     }
+}
+
+private extension [URLQueryItem] {
+    func value(_ name: String) -> String? { first { $0.name == name }?.value }
 }
 
 private extension Data {

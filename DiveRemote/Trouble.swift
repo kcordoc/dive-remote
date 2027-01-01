@@ -20,7 +20,7 @@ enum Trouble: Equatable {
         switch error {
         case is CancellationError: return nil
         case let error as URLError where error.code == .cancelled: return nil
-        case is URLError: self = address == nil ? .onlyTailscale : .unreachable(tailscale: address!.hasTailscale)
+        case is URLError: self = address.map { .unreachable(tailscale: $0.hasTailscale) } ?? .onlyTailscale
         case RouteError.unreachable: self = .unreachable(tailscale: address?.hasTailscale == true)
         case RouteError.blocked: self = .blocked
         case RouteError.mismatch: self = .mismatch
