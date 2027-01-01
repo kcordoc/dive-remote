@@ -25,6 +25,7 @@ struct MacView: View {
                     if model.status?.local_control == true { BrainSection() }
                     Section("This Mac") {
                         LabeledContent("Name", value: model.pairing?.macName ?? "")
+                        if let connection = model.connection { LabeledContent("Connection", value: connection) }
                         LabeledContent("Model", value: model.status?.main_model ?? "…")
                         Button("Unpair", role: .destructive) { confirmUnpair = true }
                             .confirmationDialog("Unpair from this Mac?", isPresented: $confirmUnpair, titleVisibility: .visible) {
@@ -48,6 +49,7 @@ struct MacView: View {
             if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
             await model.loadApps(search)
+            await model.checkConnection()
         }
         .task { await model.brain("status") }
     }

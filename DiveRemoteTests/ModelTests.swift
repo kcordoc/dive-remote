@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+@testable import DiveRemote
+
+@MainActor @Suite(.serialized)
+struct ModelTests {
+    private let plain = MacAddress(hosts: ["My-Mac.local"], port: 1, fingerprint: Data(count: 32))
+    private let both = MacAddress(hosts: ["My-Mac.local", "100.100.1.2"], port: 1, fingerprint: Data(count: 32))
+
+    init() { UserDefaults.standard.removeObject(forKey: "route") }
+
+    private func address(_ mac: TestMac) -> MacAddress {
+        MacAddress(hosts: ["127.0.0.1"], port: mac.port, fingerprint: TestMac.fingerprint(.right))
+    }
+
+    private func pairing(_ mac: TestMac, key: String = "old-key") -> Pairing { Pairing(address: address(mac), key: key, name: "Studio") }
+
+    private func wait(_ done: () -> Bool) async throws {
+        for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(done())
+    }
+
+    @Test func everyProblemHasItsOwnWords() {
+        let errors: [any Error] = [
+            RouteError.unreachable, RouteError.blocked, RouteError.mismatch, RouteError.unsure,
+            MacError(status: 401, message: "Wrong or missing key"), MacError(status: 423, message: "The Mac is locked."),
+        ]
+        var messages = errors.compactMap { Trouble($0, address: plain)?.message }
+        let pairingErrors: [any Error] = [RouteError.unsure, MacError(status: 403, message: "x")]
+        messages += pairingErrors.compactMap { Trouble(pairing: $0, address: plain)?.message }
+        #expect(Set(messages).count == 8)
+        #expect(!messages.contains { $0.contains("Tailscale") })
+        #expect(Trouble(RouteError.unreachable, address: both)?.message.contains("Tailscale") == true)
+        #expect(Trouble(URLError(.timedOut), address: nil)?.message.contains("Tailscale") == true)
+        #expect(Trouble(CancellationError(), address: plain) == nil)
+    }
+
+    @Test func aRefusedKeyStopsPolling() async throws {
+        let mac = try await TestMac("127.0.0.1") { _ in TestMac.response("401 Unauthorized", #"{"error":"Wrong or missing key"}"#) }
+        let model = AppModel(pairing(mac)) { _ in true }
+        await model.connect()
+        #expect(model.trouble == .unpaired)
+        #expect(model.pairing != nil)
+        let count = mac.requests.count
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(mac.requests.count == count)
+    }
+
+    @Test func aLockedMacStaysPaired() async throws {
+        let mac = try await TestMac("127.0.0.1") { request in
+            request.path == "/v1/run/status"
+                ? TestMac.ok(#"{"running":false,"steps":[],"next":0}"#)
+                : TestMac.response("423 Locked", #"{"error":"The Mac is locked. Unlock it to keep going."}"#)
+        }
+        let model = AppModel(pairing(mac)) { _ in true }
+        await model.connect()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.trouble == .locked("The Mac is locked. Unlock it to keep going."))
+        #expect(model.pairing != nil)
+    }
+
+    @Test func aFailedPairingKeepsTheOldOne() async throws {
+        let mac = try await TestMac("127.0.0.1") { request in
+            request.path == "/v1/pair" ? TestMac.response("403 Forbidden", #"{"error":"used"}"#) : TestMac.ok("{}")
+        }
+        let old = pairing(mac)
+        var saves = 0
+        let model = AppModel(old) { _ in saves += 1; return true }
+        model.pair(.code(PairingOffer(address: address(mac), code: "code")))
+        try await wait { model.attempt?.trouble != nil }
+        #expect(model.attempt?.trouble == .usedCode)
+        #expect(model.attempt?.canRetry == false)
+        #expect(model.pairing == old)
+        #expect(saves == 0)
+    }
+
+    @Test func pairingAgainTakesTheNewKey() async throws {
+        let mac = try await TestMac("127.0.0.1") { request in
+            request.path == "/v1/pair" ? TestMac.ok(#"{"key":"new-key","name":"Studio"}"#) : TestMac.ok("{}")
+        }
+        let model = AppModel(pairing(mac)) { _ in true }
+        let offer = PairingOffer(address: address(mac), code: "code")
+        #expect(model.isSameMac(.code(offer)))
+        model.pair(.code(offer))
+        try await wait { model.pairing?.key == "new-key" }
+        #expect(model.attempt == nil)
+        try await wait { mac.requests.last?.key == "Bearer new-key" }
+    }
+
+    @Test func onlyTheCertificateProvesTheSameMac() async throws {
+        let mac = try await TestMac("127.0.0.1")
+        let model = AppModel(pairing(mac)) { _ in true }
+        #expect(!model.isSameMac(.code(PairingOffer(address: plain, code: "code"))))
+        let old = Pairing(url: URL(string: "https://my-mac.example.ts.net")!, key: String(repeating: "k", count: 32))!
+        #expect(!model.isSameMac(.ready(old)))
+        #expect(!AppModel(old) { _ in true }.isSameMac(.code(PairingOffer(address: plain, code: "code"))))
+    }
+
+    @Test func aLinkPairsOrAsksFirst() {
+        let link = URL(string: "diveremote://pair?v=2&h=My-Mac.local&p=1&f=\(String(repeating: "A", count: 43))&c=code")!
+        let fresh = AppModel(nil) { _ in true }
+        fresh.open(link)
+        #expect(fresh.attempt?.offer.code == "code")
+        fresh.cancelPairing()
+        #expect(fresh.attempt == nil)
+
+        let paired = AppModel(Pairing(address: plain, key: "key", name: nil)) { _ in true }
+        paired.paste(" \(link)\n")
+        #expect(paired.attempt == nil)
+        #expect(paired.newPairing != nil)
+    }
+
+    @Test func pastingSomethingElseSaysSo() {
+        let model = AppModel(nil) { _ in true }
+        model.paste("buy milk")
+        #expect(model.notice?.contains("isn't a pairing link") == true)
+        model.notice = nil
+        model.paste("https://example.com")
+        #expect(model.notice != nil)
+        #expect(model.attempt == nil)
+    }
+
+    #if targetEnvironment(simulator)
+    @Test func savingReplacesTheOldPairing() {
+        defer { Pairing.erase() }
+        let first = Pairing(address: plain, key: "one", name: nil), second = Pairing(address: both, key: "two", name: "Studio")
+        #expect(first.save())
+        #expect(second.save())
+        #expect(Pairing.load() == second)
+    }
+    #endif
+}

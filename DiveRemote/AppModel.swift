@@ -17,6 +17,33 @@ enum Approval: Identifiable {
     }
 }
 
+/// A link the user opened while another pairing is in place.
+enum NewPairing {
+    case ready(Pairing)
+    case code(PairingOffer)
+
+    var macName: String {
+        switch self {
+        case .ready(let pairing): pairing.macName
+        case .code(let offer): offer.address.macName
+        }
+    }
+}
+
+/// A code being traded for a key.
+struct PairingAttempt: Identifiable {
+    /// How long after opening a link the same code is worth another try.
+    static let lifetime: TimeInterval = 120
+
+    let id = UUID()
+    let offer: PairingOffer
+    let opened = Date.now
+    /// Nil while the phone is still trying.
+    var trouble: Trouble?
+
+    var canRetry: Bool { trouble?.canRetryCode == true && Date.now < opened + Self.lifetime }
+}
+
 @MainActor @Observable
 final class AppModel {
     private(set) var pairing: Pairing? {
@@ -24,12 +51,17 @@ final class AppModel {
     }
     /// Kept between requests, because it remembers where the Mac answered.
     fileprivate var client: MacClient?
-    var newPairing: Pairing?
+    var newPairing: NewPairing?
+    private(set) var attempt: PairingAttempt?
+    private var trade: Task<Void, Never>?
+    private let save: (Pairing) -> Bool
     var tab = AppTab.ask
     var approval: Approval?
     var notice: String?
 
-    fileprivate(set) var offline: String?
+    fileprivate(set) var trouble: Trouble?
+    /// How the phone reaches the Mac, for pairings that have a choice.
+    private(set) var connection: String?
     private(set) var status: StatusReply?
 
     // Tap
@@ -78,27 +110,90 @@ final class AppModel {
     /// Bumped after every action, so the Screen tab knows its picture is old.
     fileprivate(set) var changes = 0
 
-    init() {
-        pairing = Pairing.load()
+    init(_ pairing: Pairing? = .load(), save: @escaping (Pairing) -> Bool = { $0.save() }) {
+        self.pairing = pairing
+        self.save = save
         client = pairing.map(MacClient.init)
     }
 
     // MARK: Pairing
 
     func open(_ url: URL) {
-        guard let new = Pairing(link: url) else {
+        if let offer = PairingOffer(link: url) {
+            // The same link can arrive twice while its code is already on the way.
+            if let attempt, attempt.offer == offer, attempt.trouble == nil { return }
+            if pairing == nil { pair(.code(offer)) } else { newPairing = .code(offer) }
+        } else if let new = Pairing(link: url) {
+            if pairing == nil { pair(.ready(new)) } else if new != pairing { newPairing = .ready(new) }
+        } else {
             notice = "That pairing link isn't valid."
-            return
         }
-        if pairing == nil { pair(new) } else if new != pairing { newPairing = new }
     }
 
-    func pair(_ new: Pairing) {
-        guard new.save() else {
+    func paste(_ text: String) {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "diveremote" else {
+            notice = "That isn't a pairing link. Press Copy link on the Mac, then paste it here."
+            return
+        }
+        open(url)
+    }
+
+    /// Only the certificate proves a link comes from the Mac already paired.
+    func isSameMac(_ new: NewPairing) -> Bool {
+        guard case .code(let offer) = new else { return false }
+        return offer.address.fingerprint == pairing?.address?.fingerprint
+    }
+
+    func pair(_ new: NewPairing) {
+        switch new {
+        case .ready(let pairing):
+            cancelPairing()
+            use(pairing)
+        case .code(let offer):
+            attempt = PairingAttempt(offer: offer)
+            tradeCode()
+        }
+    }
+
+    func retryPairing() {
+        attempt?.trouble = nil
+        tradeCode()
+    }
+
+    func cancelPairing() {
+        trade?.cancel()
+        trade = nil
+        attempt = nil
+    }
+
+    /// The old pairing stays until the Mac has given this phone a key.
+    private func tradeCode() {
+        guard let offer = attempt?.offer else { return }
+        trade?.cancel()
+        trade = Task {
+            do {
+                let new = try await MacClient.pair(offer)
+                try Task.checkCancellation()
+                attempt = nil
+                use(new)
+            } catch {
+                guard !Task.isCancelled else { return }
+                attempt?.trouble = Trouble(pairing: error, address: offer.address)
+            }
+        }
+    }
+
+    private func use(_ new: Pairing) {
+        guard save(new) else {
             notice = "The iPhone couldn't save the pairing."
             return
         }
-        forget()
+        if let address = new.address, address.fingerprint == pairing?.address?.fingerprint {
+            poll?.cancel()
+            poll = nil
+        } else {
+            forget()
+        }
         pairing = new
         Task { await connect() }
     }
@@ -113,7 +208,8 @@ final class AppModel {
         poll = nil
         pairing = nil
         status = nil
-        offline = nil
+        trouble = nil
+        connection = nil
         window = nil
         rows = []
         windows = []
@@ -139,28 +235,35 @@ final class AppModel {
     /// Runs whenever the app comes to the front.
     func connect() async {
         guard let client else { return }
+        await client.route?.recheck()
         do {
             status = try await client.call("status")
-            offline = nil
+            trouble = nil
             follow()
         } catch {
             note(error)
+            // A task goes on behind the lock screen.
+            if case .locked = trouble { follow() }
         }
+        await checkConnection()
     }
 
-    /// Sorts a failure into "cannot reach the Mac" or something the Mac said.
+    func checkConnection() async {
+        connection = await client?.route?.usesTailscale.map { $0 ? "Tailscale" : "Wi-Fi" }
+    }
+
+    /// Sorts a failure into something that stands in the way of everything, or an answer to one request.
     @discardableResult
     fileprivate func note(_ error: any Error) -> String? {
-        if error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
-        if let error = error as? MacError {
-            offline = error.status == 502 ? error.message : nil
-            return error.message
+        guard let new = Trouble(error, address: pairing?.address) else { return nil }
+        if case .said = new, (error as? MacError)?.status != 502 { trouble = nil } else { trouble = new }
+        if new == .unpaired {
+            poll?.cancel()
+            poll = nil
+            running = false
+            stopping = false
         }
-        let message = error is URLError
-            ? "Can't reach the Mac. Check that Tailscale is on here and the Mac is running."
-            : "The Mac sent something this app doesn't understand."
-        offline = message
-        return message
+        return new.message
     }
 
     // MARK: Tap
@@ -178,7 +281,7 @@ final class AppModel {
                 reply = try await client.call("observe")
             }
             show(reply)
-            offline = nil
+            trouble = nil
         } catch {
             guard let message = note(error) else { return }
             nodesError = message
@@ -263,7 +366,7 @@ final class AppModel {
                 do {
                     let reply: ActReply = try await client.call(
                         "act", ["tool": tool, "args": args, "snapshot": snapshot], timeout: 30)
-                    offline = nil
+                    trouble = nil
                     if let label = reply.needs_approval {
                         keys = []
                         approval = .tap(label: label, tool: tool, args: args)
@@ -306,7 +409,7 @@ final class AppModel {
         do {
             let reply: ActReply = try await client.call(
                 "act", ["tool": tool, "args": args, "snapshot": snapshot, "approved": approved], timeout: 30)
-            offline = nil
+            trouble = nil
             if let label = reply.needs_approval {
                 approval = .tap(label: label, tool: tool, args: args)
                 return
@@ -408,7 +511,8 @@ final class AppModel {
                     let reply: RunReply = try await client.call("run/status", ["after": after], timeout: 10)
                     guard !Task.isCancelled, let self else { return }
                     misses = 0
-                    self.offline = nil
+                    // The Mac reports on its task even while it's locked.
+                    if case .locked = self.trouble {} else { self.trouble = nil }
                     self.show(reply, after: after)
                     if !reply.running { break }
                 } catch {
@@ -460,7 +564,7 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             windows = reply.windows
             foundApps = reply.apps
-            offline = nil
+            trouble = nil
         } catch {
             note(error)
         }
@@ -496,7 +600,7 @@ final class AppModel {
         guard let client else { throw CancellationError() }
         do {
             let frame = try await client.screen(region, since: since)
-            offline = nil
+            trouble = nil
             if mover == nil { pointer = frame.pointer }
             return frame
         } catch {
@@ -563,7 +667,7 @@ extension AppModel {
         do {
             let reply: PointerReply = try await client.call("pointer", body, timeout: 10)
             pointer = CGPoint(x: reply.x, y: reply.y)
-            offline = nil
+            trouble = nil
             return true
         } catch {
             if let message = note(error) { notice = message }

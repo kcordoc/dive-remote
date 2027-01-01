@@ -76,6 +76,7 @@ struct MacAddress: Codable, Equatable, Sendable {
     /// SHA-256 of the certificate.
     let fingerprint: Data
 
+    var macName: String { hosts[0].hasSuffix(".local") ? String(hosts[0].dropLast(6)) : hosts[0] }
     var hasTailscale: Bool { hosts.contains(where: Self.isTailscale) }
 
     func url(_ host: String) -> URL { URL(string: "https://\(host):\(port)")! }

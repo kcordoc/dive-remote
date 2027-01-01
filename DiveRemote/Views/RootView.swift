@@ -10,6 +10,7 @@ struct RootView: View {
         Group {
             if model.pairing == nil { PairView() } else { MainTabs() }
         }
+        .sheet(item: Binding(get: { model.attempt }, set: { if $0 == nil { model.cancelPairing() } })) { AttemptView(attempt: $0) }
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active { Task { await model.connect() } }
             if scenePhase == .background { voice.end() }
@@ -21,10 +22,15 @@ struct RootView: View {
         .sheet(item: $model.approval) { ApprovalView(approval: $0) }
         .alert("Dive Remote", isPresented: $model.notice.isPresent(), presenting: model.notice) { _ in
         } message: { Text($0) }
-        .alert("Switch to another Mac?", isPresented: $model.newPairing.isPresent(), presenting: model.newPairing) { new in
-            Button("Switch") { model.pair(new) }
+        .alert(
+            model.newPairing.map(model.isSameMac) == true ? "Pair again with this Mac?" : "Switch to another Mac?",
+            isPresented: $model.newPairing.isPresent(), presenting: model.newPairing
+        ) { new in
+            Button(model.isSameMac(new) ? "Pair again" : "Switch") { model.pair(new) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("This phone would control \($0.macName) instead.") }
+        } message: { new in
+            Text(model.isSameMac(new) ? "This iPhone gets a new key from \(new.macName)." : "This phone would control \(new.macName) instead.")
+        }
     }
 }
 
@@ -43,13 +49,96 @@ private struct MainTabs: View {
 }
 
 private struct PairView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        ContentUnavailableView {
-            Label("Pair with your Mac", systemImage: "macmini.and.iphone")
-        } description: {
-            Text("Open the pairing link from the Mac on this iPhone. Keep Tailscale on.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Image(systemName: "macbook.and.iphone")
+                    .font(.system(size: 52))
+                    .foregroundStyle(.tint)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+                Text("Pair with your Mac").font(.title.bold()).frame(maxWidth: .infinity)
+                step(1, "On your Mac, open BUA Dive and go to Settings, then Phone.")
+                step(2, "Press Pair iPhone. A code appears.")
+                step(3, "Scan it with this iPhone's Camera and open the link.")
+                VStack(spacing: 8) {
+                    Text("Have the link instead?").font(.subheadline).foregroundStyle(Color.diveMuted)
+                    PasteButton(payloadType: String.self) { texts in
+                        Task { @MainActor in model.paste(texts.first ?? "") }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(28)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(.center, for: .alignment)
         .background(Color.diveVoid)
+    }
+
+    private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text("\(number)").font(.headline).foregroundStyle(.tint)
+            Text(text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Shows a pairing under way, or why it stopped.
+private struct AttemptView: View {
+    let attempt: PairingAttempt
+    @Environment(AppModel.self) private var model
+
+    /// The sheet keeps its first item, so the progress comes from the model.
+    private var trouble: Trouble? { model.attempt?.trouble }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            if let trouble {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(Color.diveWarning)
+                    .accessibilityHidden(true)
+                Text("Not paired").font(.title3.bold())
+                Text(trouble.message).foregroundStyle(Color.diveMuted)
+            } else {
+                ProgressView().controlSize(.large)
+                Text("Pairing with \(attempt.offer.address.macName)").font(.title3.bold())
+                Text("If iOS asks, let Dive Remote find devices on your local network.").foregroundStyle(Color.diveMuted)
+            }
+            Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                if trouble == .blocked { SettingsLink() }
+                if model.attempt?.canRetry == true {
+                    Button { model.retryPairing() } label: {
+                        Text("Try again").foregroundStyle(Color.diveOnAccent).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Button { model.cancelPairing() } label: { Text(trouble == nil ? "Cancel" : "Close").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .padding(.top, 12)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Color.diveSurface)
+        .interactiveDismissDisabled()
+    }
+}
+
+/// Opens this app's page in Settings, where Local Network is.
+private struct SettingsLink: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }.bold()
     }
 }
 
@@ -103,21 +192,35 @@ struct ApprovalView: View {
     }
 }
 
-/// A line across the top while the Mac is out of reach.
+/// A line across the top while something keeps the phone from using the Mac.
 struct OfflineBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let offline = model.offline {
+        if let trouble = model.trouble {
             HStack {
-                Label(offline, systemImage: "wifi.exclamationmark").font(.subheadline)
+                Label(trouble.message, systemImage: trouble.symbol).font(.subheadline)
                 Spacer()
-                Button("Retry") { Task { await model.connect() } }.bold()
+                if trouble == .blocked {
+                    SettingsLink()
+                } else if trouble != .unpaired {
+                    Button("Retry") { Task { await model.connect() } }.bold()
+                }
             }
             .padding(12)
             .background(Color.diveWarning.opacity(0.18), in: .rect(cornerRadius: 12))
             .padding(.horizontal)
             .padding(.bottom, 8)
+        }
+    }
+}
+
+private extension Trouble {
+    var symbol: String {
+        switch self {
+        case .locked: "lock.fill"
+        case .unpaired: "iphone.slash"
+        default: "wifi.exclamationmark"
         }
     }
 }
