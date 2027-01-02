@@ -1,6 +1,6 @@
 # Dive Remote privacy policy
 
-Last updated: January 1, 2027
+Last updated: January 2, 2027
 
 Dive Remote connects your phone to BUA Dive on your own Mac or Windows PC. The developer runs no server for it and receives none of your data. The app has no account, ads, analytics or trackers.
 
@@ -16,7 +16,7 @@ The app uses the microphone only while hands-free mode is on. On-device speech r
 
 ## What stays on your phone
 
-The app keeps your computer's address and the pairing key, encrypted, so you don't have to pair again. Removing the app deletes them.
+The app keeps your computer's address and the pairing key, encrypted, so you don't have to pair again. It also keeps the tasks you ran and their results, up to the last 100, so you can look back at them under **History**. Unpairing or removing the app deletes all of this from the phone. On iPhone, the tasks and results can be part of your own device backup.
 
 ## Your choices
 

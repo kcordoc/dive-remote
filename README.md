@@ -1,6 +1,6 @@
 # Dive Remote
 
-A native iPhone and Android app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Control a Mac or a Windows PC from either phone. Ask your computer to do a task, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the computer from the phone's keyboard, with a key row for esc, tab, the arrows and the modifier keys your computer uses. Hands-free mode recognizes speech on the phone.
+A native iPhone and Android app for [BUA Dive](https://github.com/AliSharjeell/BUADive). Control a Mac or a Windows PC from either phone. Ask your computer to do a task, look back at past ones, approve what it wants to do, tap its controls as large native rows, watch the screen live, use a trackpad, and type straight to the computer from the phone's keyboard, with a key row for esc, tab, the arrows and the modifier keys your computer uses. Hands-free mode recognizes speech on the phone.
 
 Dive Remote talks straight to BUA Dive on your computer over Wi-Fi. If you use [Tailscale](https://tailscale.com), it also works away from home.
 

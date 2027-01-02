@@ -25,6 +25,7 @@ class ModelTests {
 
     private class TestSaved : Saved {
         override var recent = emptyList<String>()
+        override var history = emptyList<PastTask>()
         var saves = 0
         override fun save(pairing: Pairing): Boolean {
             saves += 1
@@ -235,5 +236,44 @@ class ModelTests {
         model.paste("https://example.com")
         assertNotNull(model.notice)
         assertNull(model.attempt)
+    }
+
+    @Test fun historyKeepsWhatTheMacForgets() {
+        val studio = Pairing(plain, "k", "Studio")
+        val other = Pairing(MacAddress(listOf("pc.local"), 1, "01".repeat(32)), "k", "PC")
+        val one = FinishedTask(1, "Open Safari", true, "Opened.")
+        val two = FinishedTask(2, "Send it", false, "No such button.")
+        var history = emptyList<PastTask>().adding(listOf(one), studio, true)
+        assertEquals(history, history.adding(listOf(one), studio, true))
+        history = history.adding(listOf(two, one), studio, false)
+        assertEquals(listOf("Send it", "Open Safari"), history.map { it.goal })
+        assertEquals(listOf(false, true), history.map { it.watched })
+        // Another computer counts from one too.
+        history = history.adding(listOf(one), other, true)
+        assertEquals(listOf("PC", "Studio", "Studio"), history.map { it.macName })
+        // BUA Dive restarted, then did the very same task again under the same number.
+        history = history.adding(emptyList(), studio, true).adding(listOf(one), studio, true)
+        assertEquals(4, history.size)
+        for (id in 10 until 200) history = history.adding(listOf(FinishedTask(id, "$id", true, "")), studio, true)
+        assertEquals(100, history.size)
+        assertEquals("199", history.first().goal)
+    }
+
+    @Test fun historyOutlivesTheApp() = test {
+        val mac = TestMac("127.0.0.1") {
+            if (it.path == "/v1/run/status") TestMac.ok("""{"running":false,"steps":[],"next":0,"done":[{"id":1,"goal":"Open Safari","success":true,"summary":"Opened."}]}""")
+            else TestMac.response("423 Locked", """{"error":"The Mac is locked."}""")
+        }
+        val model = model(pairing(mac))
+        model.connect()
+        wait { model.history.isNotEmpty() }
+        assertFalse(model.history.first().watched)
+        val next = model(pairing(mac))
+        assertEquals(model.history, next.history)
+        next.connect()
+        wait { next.finished.isNotEmpty() }
+        assertEquals(model.history, next.history)
+        next.unpair()
+        assertTrue(saved.history.isEmpty())
     }
 }

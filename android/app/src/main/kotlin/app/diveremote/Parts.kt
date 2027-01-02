@@ -37,6 +37,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -149,10 +151,11 @@ fun IconButton(
 
 /** The line across the top of a tab. */
 @Composable
-fun Header(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+fun Header(title: String, subtitle: String? = null, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (back == null) 16.dp else 4.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
+    if (back != null) IconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = back)
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
         Words(title, style = Theme.title3, maxLines = 1)
         if (!subtitle.isNullOrEmpty()) Words(subtitle, style = Theme.caption, color = Theme.dim, maxLines = 1)

@@ -114,6 +114,19 @@ final class DiveRemoteUITests: XCTestCase {
         shoot("stopped")
     }
 
+    /// Looks only. Needs a task the Mac still remembers.
+    func testHistory() {
+        app.tabBars.buttons["Ask"].tap()
+        app.buttons["History"].tap()
+        XCTAssert(app.navigationBars["History"].waitForExistence(timeout: 5))
+        let task = app.cells.firstMatch
+        XCTAssert(task.waitForExistence(timeout: 10))
+        shoot("history")
+        task.tap()
+        XCTAssert(app.buttons["Run again"].waitForExistence(timeout: 5))
+        shoot("history-task")
+    }
+
     /// Moves the Mac's pointer but never clicks.
     func testTrackpad() {
         app.tabBars.buttons["Screen"].tap()

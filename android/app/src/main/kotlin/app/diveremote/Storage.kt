@@ -24,6 +24,10 @@ class Storage(context: Context) : Saved {
         get() = settings.getString("recent", null)?.let { decode<List<String>>(it) }.orEmpty()
         set(new) = settings.edit { putString("recent", Json.encodeToString(new)) }
 
+    override var history: List<PastTask>
+        get() = settings.getString("history", null)?.let { decode<List<PastTask>>(it) }.orEmpty()
+        set(new) = settings.edit { putString("history", Json.encodeToString(new)) }
+
     var route: String?
         get() = settings.getString("route", null)
         set(new) = settings.edit { putString("route", new) }

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.runtime.Composable
@@ -58,9 +59,17 @@ fun AskView() {
     val focus = LocalFocusManager.current
     var text by rememberSaveable { mutableStateOf("") }
     var brain by remember { mutableStateOf(storage.brain) }
+    var history by rememberSaveable { mutableStateOf(false) }
     val earlier = model.finished.filter { it.id != model.currentRun }.reversed()
     val blank = model.goal == null && model.finished.isEmpty()
 
+    if (history) {
+        HistoryView({ history = false }) {
+            history = false
+            model.launch { start(it.goal, brain) }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(Theme.void)) {
         Header("Ask") {
             if (model.models.size > 1) {
@@ -70,6 +79,10 @@ fun AskView() {
                 }
             }
             HandsFree()
+            IconButton(Icons.Rounded.History, "History") {
+                focus.clearFocus()
+                history = true
+            }
         }
         OfflineBanner()
         Box(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }) {
@@ -224,18 +237,21 @@ private fun Composer(text: String, change: (String) -> Unit, brain: String) {
 
 /** What you asked for, drawn the way the Mac app draws it. */
 @Composable
-private fun Bubble(text: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().padding(start = 40.dp), Alignment.CenterEnd) {
+fun Bubble(text: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().padding(start = 40.dp), Alignment.CenterEnd) {
     Words(text, Modifier.background(Theme.blue, RoundedCornerShape(18.dp)).padding(horizontal = 15.dp, vertical = 10.dp))
 }
 
 @Composable
-private fun Outcome(success: Boolean, summary: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(10.dp)) {
-    Symbol(
-        if (success) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
-        label = if (success) "Done" else "Didn't work", tint = if (success) Theme.success else Theme.warning, size = 22.dp,
-    )
+fun Outcome(success: Boolean, summary: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(10.dp)) {
+    OutcomeIcon(success)
     SelectionContainer { Words(summary) }
 }
+
+@Composable
+fun OutcomeIcon(success: Boolean) = Symbol(
+    if (success) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+    label = if (success) "Done" else "Didn't work", tint = if (success) Theme.success else Theme.warning, size = 22.dp,
+)
 
 @Composable
 private fun Queued(task: QueuedTask, remove: () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {

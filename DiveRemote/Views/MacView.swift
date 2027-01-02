@@ -30,6 +30,8 @@ struct MacView: View {
                         Button("Unpair", role: .destructive) { confirmUnpair = true }
                             .confirmationDialog("Unpair from this computer?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                                 Button("Unpair", role: .destructive) { model.unpair() }
+                            } message: {
+                                Text("This also clears the history on this phone.")
                             }
                     }
                 }

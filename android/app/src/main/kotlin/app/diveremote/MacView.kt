@@ -90,7 +90,7 @@ fun MacView() {
             }
         }
     }
-    if (confirmUnpair) Alert("Unpair from this computer?", null, { confirmUnpair = false }, "Unpair") { model.unpair() }
+    if (confirmUnpair) Alert("Unpair from this computer?", "This also clears the history on this phone.", { confirmUnpair = false }, "Unpair") { model.unpair() }
 }
 
 @Composable

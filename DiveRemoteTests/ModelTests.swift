@@ -7,7 +7,9 @@ struct ModelTests {
     private let plain = MacAddress(hosts: ["My-Mac.local"], port: 1, fingerprint: Data(count: 32))
     private let both = MacAddress(hosts: ["My-Mac.local", "100.100.1.2"], port: 1, fingerprint: Data(count: 32))
 
-    init() { UserDefaults.standard.removeObject(forKey: "route") }
+    init() {
+        for key in ["route", "recent", "history"] { UserDefaults.standard.removeObject(forKey: key) }
+    }
 
     private func address(_ mac: TestMac) -> MacAddress {
         MacAddress(hosts: ["127.0.0.1"], port: mac.port, fingerprint: TestMac.fingerprint(.right))
@@ -211,6 +213,47 @@ struct ModelTests {
         model.paste("https://example.com")
         #expect(model.notice != nil)
         #expect(model.attempt == nil)
+    }
+
+    @Test func historyKeepsWhatTheMacForgets() {
+        let studio = Pairing(address: plain, key: "k", name: "Studio")
+        let other = Pairing(address: MacAddress(hosts: ["pc.local"], port: 1, fingerprint: Data(repeating: 1, count: 32)), key: "k", name: "PC")
+        let one = FinishedTask(id: 1, goal: "Open Safari", success: true, summary: "Opened.")
+        let two = FinishedTask(id: 2, goal: "Send it", success: false, summary: "No such button.")
+        var history = [PastTask]().adding([one], from: studio, watched: true)
+        #expect(history.adding([one], from: studio, watched: true) == history)
+        history = history.adding([two, one], from: studio, watched: false)
+        #expect(history.map(\.goal) == ["Send it", "Open Safari"])
+        #expect(history.map(\.watched) == [false, true])
+        // Another computer counts from one too.
+        history = history.adding([one], from: other, watched: true)
+        #expect(history.map(\.macName) == ["PC", "Studio", "Studio"])
+        // BUA Dive restarted, then did the very same task again under the same number.
+        history = history.adding([], from: studio, watched: true).adding([one], from: studio, watched: true)
+        #expect(history.count == 4)
+        for id in 10..<200 { history = history.adding([FinishedTask(id: id, goal: "\(id)", success: true, summary: "")], from: studio, watched: true) }
+        #expect(history.count == 100)
+        #expect(history.first?.goal == "199")
+    }
+
+    @Test func historyOutlivesTheApp() async throws {
+        defer { Pairing.erase() }
+        let mac = try await TestMac("127.0.0.1") { request in
+            request.path == "/v1/run/status"
+                ? TestMac.ok(#"{"running":false,"steps":[],"next":0,"done":[{"id":1,"goal":"Open Safari","success":true,"summary":"Opened."}]}"#)
+                : TestMac.response("423 Locked", #"{"error":"The Mac is locked."}"#)
+        }
+        let model = AppModel(pairing(mac)) { _ in true }
+        await model.connect()
+        try await wait { !model.history.isEmpty }
+        #expect(model.history.first?.watched == false)
+        let next = AppModel(pairing(mac)) { _ in true }
+        #expect(next.history == model.history)
+        await next.connect()
+        try await wait { !next.finished.isEmpty }
+        #expect(next.history == model.history)
+        next.unpair()
+        #expect(AppModel(nil) { _ in true }.history.isEmpty)
     }
 
     #if targetEnvironment(simulator)

@@ -128,6 +128,9 @@ final class AppModel {
     /// Newest first, as the Mac keeps them.
     private(set) var finished: [FinishedTask] = []
     var currentRun: Int? { runID }
+    private(set) var history = UserDefaults.standard.data(forKey: "history").flatMap { try? JSONDecoder().decode([PastTask].self, from: $0) } ?? []
+    /// When the Mac last said how its tasks are going.
+    private var lastReply = Date.distantPast
 
     // Screen and trackpad
     fileprivate(set) var pointer: CGPoint?
@@ -229,6 +232,10 @@ final class AppModel {
 
     func unpair() {
         Pairing.erase()
+        recent = []
+        history = []
+        UserDefaults.standard.removeObject(forKey: "recent")
+        UserDefaults.standard.removeObject(forKey: "history")
         forget()
     }
 
@@ -258,6 +265,7 @@ final class AppModel {
         runID = nil
         queue = []
         finished = []
+        lastReply = .distantPast
         pointer = nil
         travel = .zero
         scrollTravel = 0
@@ -597,6 +605,7 @@ final class AppModel {
     private func show(_ reply: RunReply, after: Int) {
         queue = reply.queue ?? []
         finished = reply.done ?? []
+        if let done = reply.done { remember(done) }
         // A queued task took over, or one started before this phone was looking.
         let changed = reply.run != runID
         if changed {
@@ -620,6 +629,16 @@ final class AppModel {
         } else if case .task = approval {
             approval = nil
         }
+    }
+
+    private func remember(_ done: [FinishedTask]) {
+        guard let pairing else { return }
+        let watched = Date.now.timeIntervalSince(lastReply) < 15
+        lastReply = .now
+        let new = history.adding(done, from: pairing, watched: watched)
+        guard new != history else { return }
+        history = new
+        UserDefaults.standard.set(try? JSONEncoder().encode(new), forKey: "history")
     }
 
     // MARK: Mac

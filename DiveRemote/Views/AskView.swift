@@ -6,6 +6,7 @@ struct AskView: View {
     @AppStorage("brain") private var brain = "main"
     @State private var text = ""
     @State private var sending = false
+    @State private var path = NavigationPath()
     @FocusState private var typing: Bool
 
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -13,7 +14,7 @@ struct AskView: View {
     private var isBlank: Bool { model.goal == nil && model.finished.isEmpty }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -66,9 +67,21 @@ struct AskView: View {
                         }
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: Page.history) { Label("History", systemImage: "clock.arrow.circlepath") }
+                }
+            }
+            .navigationDestination(for: Page.self) { _ in HistoryView() }
+            .navigationDestination(for: PastTask.self) { task in
+                PastTaskView(task: task) {
+                    path = NavigationPath()
+                    Task { await model.start(task.goal, brain: brain) }
+                }
             }
         }
     }
+
+    private enum Page { case history }
 
     @ViewBuilder private var progress: some View {
         ForEach(model.steps) { step in
@@ -166,7 +179,7 @@ struct AskView: View {
 }
 
 /// What you asked for, drawn the way the Mac app draws it.
-private struct Bubble: View {
+struct Bubble: View {
     let text: String
 
     var body: some View {
@@ -180,7 +193,7 @@ private struct Bubble: View {
     }
 }
 
-private struct Outcome: View {
+struct Outcome: View {
     let success: Bool
     let summary: String
 
@@ -188,9 +201,18 @@ private struct Outcome: View {
         Label {
             Text(summary).textSelection(.enabled)
         } icon: {
-            Image(systemName: success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(success ? Color.diveSuccess : Color.diveWarning)
+            OutcomeIcon(success: success)
         }
+    }
+}
+
+struct OutcomeIcon: View {
+    let success: Bool
+
+    var body: some View {
+        Image(systemName: success ? "checkmark.circle.fill" : "xmark.circle.fill")
+            .foregroundStyle(success ? Color.diveSuccess : Color.diveWarning)
+            .accessibilityLabel(success ? "Done" : "Didn't work")
     }
 }
 

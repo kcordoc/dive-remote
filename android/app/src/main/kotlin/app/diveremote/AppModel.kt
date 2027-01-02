@@ -85,6 +85,7 @@ data class PairingAttempt(
 /** What stays on the phone between launches. */
 interface Saved {
     var recent: List<String>
+    var history: List<PastTask>
 
     /** False when it couldn't be saved, which leaves the old pairing in place. */
     fun save(pairing: Pairing): Boolean
@@ -193,6 +194,11 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
     /** Newest first, as the Mac keeps them. */
     var finished by mutableStateOf<List<FinishedTask>>(emptyList())
         private set
+    var history by mutableStateOf(saved.history)
+        private set
+
+    /** When the Mac last said how its tasks are going. */
+    private var lastReply = 0L
 
     // Screen and trackpad
     var pointer by mutableStateOf<Offset?>(null)
@@ -295,6 +301,10 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
 
     fun unpair() {
         saved.erase()
+        recent = emptyList()
+        history = emptyList()
+        saved.recent = recent
+        saved.history = history
         forget()
     }
 
@@ -324,6 +334,7 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
         currentRun = null
         queue = emptyList()
         finished = emptyList()
+        lastReply = 0
         pointer = null
         travel = Offset.Zero
         scrollTravel = 0f
@@ -655,6 +666,7 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
     private fun show(reply: RunReply, after: Int) {
         queue = reply.queue.orEmpty()
         finished = reply.done.orEmpty()
+        reply.done?.let(::remember)
         // A queued task took over, or one started before this phone was looking.
         val changed = reply.run != currentRun
         if (changed) {
@@ -678,6 +690,17 @@ class AppModel(pairing: Pairing?, private val phone: Phone, private val saved: S
         } else if (approval is Approval.Task) {
             approval = null
         }
+    }
+
+    private fun remember(done: List<FinishedTask>) {
+        val pairing = pairing ?: return
+        val now = System.currentTimeMillis()
+        val watched = now - lastReply < 15_000
+        lastReply = now
+        val new = history.adding(done, pairing, watched, now)
+        if (new == history) return
+        history = new
+        saved.history = new
     }
 
     // Mac
