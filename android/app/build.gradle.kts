@@ -24,7 +24,7 @@ android {
         applicationId = "$prefix.diveremote"
         minSdk = 29 // The first with TLS 1.3, which the Mac requires.
         targetSdk = 37
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0"
     }
 
